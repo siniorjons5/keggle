@@ -32,7 +32,7 @@ object KaggleServerTemplate {
             sizeInfo = "حجم ~۸.۵ گیگ | مصرف ۵.۵ گیگ VRAM",
             bestFor = "مترجم پرامپت فارسی به انگلیسی + چت سریع و جستجوی وب",
             strengths = "بدون سانسور، فوق‌سریع (~۵۰ توکن/ثانیه)، جا شدن روی یک گرافیک T4 با فضای آزاد زیاد",
-            usageNotes = "بهترین گزینه برای شروع سریع؛ در کمتر از ۴۰ ثانیه دانلود و آماده می‌شود و بدون هیچ محدودیتی پرامپت‌های فارسی را به انگلیسی سینمایی تبدیل می‌کند.",
+            usageNotes = "بهترین گزینه برای شروع سریع؛ در کمتر از ۴۰ ثانیه آماده می‌شود و بدون هیچ محدودیتی پرامپت‌های فارسی را به انگلیسی سینمایی تبدیل می‌کند.",
             pipelineKey = "llm_8b"
         ),
         AiModelSpec(
@@ -99,10 +99,10 @@ object KaggleServerTemplate {
         ),
         AiModelSpec(
             id = "flux1_dev",
-            name = "FLUX.1 [dev] NF4 (کیفیت طلایی)",
-            repoId = "sayakpaul/flux.1-dev-nf4-with-bnb-integration",
+            name = "FLUX.1 [dev] (کیفیت طلایی)",
+            repoId = "black-forest-labs/FLUX.1-dev",
             category = GeneratorCategory.IMAGE,
-            paramsBillion = "۱۲ میلیاردی بهینه‌شده (12B)",
+            paramsBillion = "۱۲ میلیاردی استاندارد (12B)",
             sizeInfo = "حجم ~۱۶ گیگ | مصرف ۱۸ گیگ VRAM",
             bestFor = "بالاترین دقت جزئیات، آناتومی و نورپردازی استاندارد",
             strengths = "مدل مرجع دنیای متن‌باز، وفاداری بسیار بالا به تک‌تک کلمات پرامپت",
@@ -204,25 +204,26 @@ object KaggleServerTemplate {
     media_pipe = None"""
         }
 
-val driveDownloadSnippet = if (hasDrive) {
+        val driveDownloadSnippet = if (hasDrive) {
             val expectedSubfolder = selectedModel.repoId.replace("/", "__")
             """
 import gdown
 CACHE_DIR = "/tmp/models_cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
-LOCAL_MODEL_DIR = f"{CACHE_DIR}/$expectedSubfolder"
+LOCAL_MODEL_DIR = CACHE_DIR + "/$expectedSubfolder"
 
 if not os.path.exists(LOCAL_MODEL_DIR):
     print("🔍 در حال جستجوی پوشه '$expectedSubfolder' در Google Drive...")
     folder_items = gdown.download_folder(id="$cleanDriveId", skip_download=True, quiet=True)
-    target_sub_id = None
+    found_any = False
     for item in folder_items:
-        if item.path.strip("/").split("/")[0] == "$expectedSubfolder":
-            # پیدا کردن آیدی زیرپوشه یا دانلود مستقیم فایل‌های همان زیرپوشه
-            os.makedirs(os.path.join(CACHE_DIR, os.path.dirname(item.path)), exist_ok=True)
-            gdown.download(id=item.id, output=os.path.join(CACHE_DIR, item.path), quiet=False)
-            target_sub_id = item.id
-    if target_sub_id is None:
+        clean_path = item.path.strip("/")
+        if clean_path.split("/")[0] == "$expectedSubfolder":
+            target_file = os.path.join(CACHE_DIR, clean_path)
+            os.makedirs(os.path.dirname(target_file), exist_ok=True)
+            gdown.download(id=item.id, output=target_file, quiet=False)
+            found_any = True
+    if not found_any:
         raise RuntimeError("پوشه '$expectedSubfolder' در این مسیر گوگل درایو پیدا نشد! مطمئن شوید آیدی پوشه اصلی Models_Cache را وارد کرده‌اید.")
 SELECTED_SOURCE = LOCAL_MODEL_DIR
 """
@@ -230,8 +231,6 @@ SELECTED_SOURCE = LOCAL_MODEL_DIR
             """
 SELECTED_SOURCE = "${selectedModel.repoId}"
 """
-        }
-        }
         }
 
         val isTextOnly = selectedModel.category == GeneratorCategory.TEXT
