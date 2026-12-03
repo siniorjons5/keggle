@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,31 +19,46 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FolderSpecial
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MovieCreation
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,14 +66,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.AiModelSpec
+import com.example.data.GeneratorCategory
 import com.example.data.HealthInfo
+import com.example.data.KaggleServerTemplate
 import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioCard
 import com.example.ui.theme.StudioAmber
@@ -83,6 +109,19 @@ fun HomeScreen(
     onSendBridgeToVideo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+
+    var selectedCategory by remember { mutableStateOf(GeneratorCategory.TEXT) }
+    val modelsInCategory = remember(selectedCategory) {
+        KaggleServerTemplate.ALL_MODELS.filter { it.category == selectedCategory }
+    }
+    var selectedModel by remember(selectedCategory) {
+        mutableStateOf(modelsInCategory.first())
+    }
+    var driveFolderIdInput by remember { mutableStateOf("") }
+    var generatedPythonCode by remember { mutableStateOf("") }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
@@ -175,7 +214,331 @@ fun HomeScreen(
             }
         }
 
-        // 2. 2x2 Quick-Launch Module Grid
+        // 2. بخش جدید: ژنراتور هوشمند کد پایتون اولیه Kaggle (۳ بخش: متن / عکس / ویدئو)
+        item {
+            StudioCard(
+                borderColor = StudioEmerald.copy(alpha = 0.55f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(StudioEmerald.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Terminal,
+                            contentDescription = null,
+                            tint = StudioEmerald,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "ساخت کد پایتون اولیه سرور Kaggle",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = StudioTextPrimary
+                        )
+                        Text(
+                            text = "بخش و هوش مصنوعی دلخواه را انتخاب کنید تا کد اختصاصی ساخته شود",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StudioTextSecondary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // انتخاب بین ۳ قسمت: کار با متن / کار با عکس / تولید ویدئو
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val tabs = listOf(
+                        Triple(GeneratorCategory.TEXT, "کار با متن", StudioBlue),
+                        Triple(GeneratorCategory.IMAGE, "کار با عکس", StudioEmerald),
+                        Triple(GeneratorCategory.VIDEO, "تولید ویدئو", StudioPurple)
+                    )
+                    tabs.forEach { (cat, label, color) ->
+                        val isSelected = selectedCategory == cat
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    selectedCategory = cat
+                                    generatedPythonCode = ""
+                                },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) color.copy(alpha = 0.22f) else StudioSurfaceInput,
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) color else StudioBorder
+                            )
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (isSelected) color else StudioTextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // لیست هوش مصنوعی‌های این بخش با مشخصات کامل کنار هر مدل
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    modelsInCategory.forEach { model ->
+                        val isSelected = selectedModel.id == model.id
+                        val accentColor = when (selectedCategory) {
+                            GeneratorCategory.TEXT -> StudioBlue
+                            GeneratorCategory.IMAGE -> StudioEmerald
+                            GeneratorCategory.VIDEO -> StudioPurple
+                        }
+                        ModelSpecSelectionCard(
+                            model = model,
+                            isSelected = isSelected,
+                            accentColor = accentColor,
+                            onSelect = {
+                                selectedModel = model
+                                generatedPythonCode = ""
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // باکس توضیحات فنی و راهنمای مدل انتخاب شده
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = StudioAmber.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, StudioAmber.copy(alpha = 0.35f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = StudioAmber,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "راهنمای اجرای ${selectedModel.name}:",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = StudioAmber
+                            )
+                            Text(
+                                text = selectedModel.usageNotes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StudioTextPrimary.copy(alpha = 0.9f),
+                                lineHeight = 18.sp
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // فیلد اختیاری آیدی فولدر گوگل درایو
+                OutlinedTextField(
+                    value = driveFolderIdInput,
+                    onValueChange = { driveFolderIdInput = it },
+                    singleLine = true,
+                    label = {
+                        Text(
+                            text = "آیدی فولدر مدل در Google Drive (اختیاری - خالی بماند از HuggingFace می‌گیرد)",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            text = "مثال: 1A2B3C4D5E6F...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StudioTextSecondary.copy(alpha = 0.6f)
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = StudioSurfaceInput,
+                        unfocusedContainerColor = StudioSurfaceInput,
+                        focusedBorderColor = StudioEmerald,
+                        unfocusedBorderColor = StudioBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // دکمه ۱: ایجاد کد پایتون
+                Button(
+                    onClick = {
+                        generatedPythonCode = KaggleServerTemplate.buildPythonScript(
+                            selectedModel = selectedModel,
+                            driveFolderId = driveFolderIdInput
+                        )
+                        Toast.makeText(
+                            context,
+                            "کد پایتون برای ${selectedModel.name} ساخته شد",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = StudioEmerald,
+                        contentColor = Color(0xFF042018)
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Code,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "ایجاد کد پایتون (${selectedModel.name.substringBefore("(").trim()})",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // ردیف دکمه ۲ (کپی کد پایتون) و دکمه ۳ (باز کردن صفحه کگل)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val codeToCopy = generatedPythonCode.ifBlank {
+                                KaggleServerTemplate.buildPythonScript(selectedModel, driveFolderIdInput).also {
+                                    generatedPythonCode = it
+                                }
+                            }
+                            clipboardManager.setText(AnnotatedString(codeToCopy))
+                            Toast.makeText(
+                                context,
+                                "کد پایتون کامل در کلیپ‌بورد کپی شد!",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        border = BorderStroke(1.dp, StudioBlue),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = null,
+                            tint = StudioBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "کپی کد پایتون",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = StudioBlue,
+                            maxLines = 1
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            runCatching {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://www.kaggle.com/code")
+                                )
+                                context.startActivity(intent)
+                            }.onFailure {
+                                Toast.makeText(
+                                    context,
+                                    "مرورگر برای باز کردن Kaggle یافت نشد",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StudioBlue,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInBrowser,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "باز کردن صفحه کگل",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // پیش‌نمایش کد ساخته شده در صورت زدن دکمه ایجاد کد
+                if (generatedPythonCode.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF070A0F),
+                        border = BorderStroke(1.dp, StudioBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .padding(10.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            Text(
+                                text = generatedPythonCode,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                ),
+                                color = StudioEmerald
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. 2x2 Quick-Launch Module Grid
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -232,7 +595,7 @@ fun HomeScreen(
             }
         }
 
-        // 3. Quick Persian Prompt Bridge
+        // 4. Quick Persian Prompt Bridge
         item {
             StudioCard(
                 borderColor = StudioBlue.copy(alpha = 0.42f)
@@ -351,6 +714,92 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ModelSpecSelectionCard(
+    model: AiModelSpec,
+    isSelected: Boolean,
+    accentColor: Color,
+    onSelect: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onSelect),
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) accentColor.copy(alpha = 0.14f) else StudioSurfaceInput,
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) accentColor else StudioBorder
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (isSelected) accentColor else StudioTextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = model.name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = StudioTextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // تگ‌های چند میلیاردی و میزان حجم/VRAM
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = accentColor.copy(alpha = 0.18f)
+                ) {
+                    Text(
+                        text = "⚡ ${model.paramsBillion}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = accentColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = StudioBg.copy(alpha = 0.7f)
+                ) {
+                    Text(
+                        text = "💾 ${model.sizeInfo}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StudioTextSecondary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // کاربرد و نقاط قوت
+            Text(
+                text = "🎯 مناسب برای: ${model.bestFor}",
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioTextPrimary
+            )
+            Text(
+                text = "✨ نقاط قوت: ${model.strengths}",
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioTextSecondary
+            )
         }
     }
 }
