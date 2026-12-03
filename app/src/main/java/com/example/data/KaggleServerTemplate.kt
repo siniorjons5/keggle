@@ -36,6 +36,18 @@ object KaggleServerTemplate {
             pipelineKey = "llm_8b"
         ),
         AiModelSpec(
+            id = "mistral_nemo_heretic_12b",
+            name = "Mistral-Nemo 12B Heretic Uncensored (نویسنده و متفکر)",
+            repoId = "DavidAU/Mistral-Nemo-2407-12B-Thinking-Claude-Gemini-GPT5.2-Uncensored-HERETIC",
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۱۲.۲ میلیاردی (12B)",
+            sizeInfo = "حجم ~۲۴ گیگ | مصرف ۸ گیگ VRAM (حالت 4-bit)",
+            bestFor = "داستان‌پردازی بی‌پرده، پرامپت‌نویسی سینمایی و استدلال سریع",
+            strengths = "سانسورزدایی شده با روش Heretic، آموزش‌دیده با داده‌های Claude/Gemini/GPT-5.2، تفکر کوتاه و دقیق",
+            usageNotes = "قبل از پاسخ یک بلوک کوتاه تفکر تولید می‌کند که باعث افزایش چشمگیر جزئیات و دقت پرامپت‌ها می‌شود. روی یک T4 به راحتی در کنار مدل‌های عکس اجرا می‌شود.",
+            pipelineKey = "llm_heretic_12b"
+        ),
+        AiModelSpec(
             id = "qwen38_27b",
             name = "Qwen3.8-27B Abliterated (غول ۲۷ میلیاردی)",
             repoId = "huihui-ai/Huihui-Qwen3.8-27B-abliterated",
