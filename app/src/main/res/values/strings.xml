@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">استودیو هوشمند همراه</string>
+    <string name="app_subtitle">متصل به سرور ابری GPU T4 x2</string>
+
+    <!-- Status & Connection -->
+    <string name="status_connected">متصل (آنلاین)</string>
+    <string name="status_disconnected">قطع است</string>
+    <string name="status_checking">در حال بررسی…</string>
+    <string name="connection_drawer_title">تنظیمات اتصال به سرور Kaggle</string>
+    <string name="connection_url_label">آدرس Cloudflare Tunnel</string>
+    <string name="connection_url_placeholder">https://xxxx.trycloudflare.com</string>
+    <string name="action_test_connect">تست و اتصال</string>
+    <string name="action_copy_kaggle_code">کپی کد سرور Kaggle</string>
+    <string name="msg_kaggle_code_copied">کد سرور FastAPI مخصوص Kaggle در کلیپ‌بورد کپی شد.</string>
+    <string name="msg_connection_success">اتصال به سرور ابری با موفقیت برقرار شد.</string>
+    <string name="msg_connection_invalid_url">لطفاً یک آدرس معتبر با http یا https وارد کنید.</string>
+    <string name="msg_connection_failed">خطا در اتصال به سرور. از روشن بودن تانل Kaggle مطمئن شوید.</string>
+    <string name="msg_server_required">ابتدا آدرس سرور Kaggle را از نوار بالا وارد و متصل کنید.</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">خانه</string>
+    <string name="nav_chat">چت و وب</string>
+    <string name="nav_image">تصویر</string>
+    <string name="nav_video">ویدئو</string>
+
+    <!-- Home Dashboard -->
+    <string name="hero_title">مرکز فرماندهی هوش مصنوعی شما</string>
+    <string name="hero_subtitle">قدرت پردازش ابری برای چت زنده، خلق تصویر و ساخت ویدئو</string>
+    <string name="badge_vram">30GB VRAM</string>
+    <string name="badge_ram">30GB RAM</string>
+    <string name="badge_web_search">جستجوی زنده وب</string>
+
+    <string name="module_chat_title">چت و جستجوی وب</string>
+    <string name="module_chat_desc">گفتگوی هوشمند با دسترسی زنده به اینترنت</string>
+    <string name="module_image_title">تولید و ویرایش عکس</string>
+    <string name="module_image_desc">ساخت تصویر جدید و ویرایش بدون براش</string>
+    <string name="module_video_title">استودیو تولید ویدئو</string>
+    <string name="module_video_desc">تبدیل متن و تصویر به ویدئوی سینمایی</string>
+    <string name="module_recovery_title">بازیابی و گالری</string>
+    <string name="module_recovery_desc">مشاهده و دانلود خروجی‌های ذخیره شده در سرور</string>
+
+    <string name="bridge_title">شروع سریع - تبدیل ایده فارسی به پرامپت</string>
+    <string name="bridge_hint">ایده خود را به فارسی بنویسید (مثلاً: فضانوردی روی سطح مریخ با نور سینمایی…)</string>
+    <string name="bridge_send_image">ارسال به بخش عکس</string>
+    <string name="bridge_send_video">ارسال به بخش ویدئو</string>
+    <string name="bridge_empty_error">ابتدا ایده فارسی خود را وارد کنید.</string>
+
+    <!-- Chat Screen -->
+    <string name="chat_web_search_toggle">جستجوی زنده در اینترنت</string>
+    <string name="chat_web_search_active">جستجوی زنده فعال است</string>
+    <string name="chat_web_search_inactive">پاسخ‌دهی مستقیم مدل</string>
+    <string name="chat_input_placeholder">پیام یا سوال خود را بنویسید…</string>
+    <string name="chat_send_cd">ارسال پیام</string>
+    <string name="chat_clear_cd">پاک کردن گفتگو</string>
+    <string name="chat_copy_cd">کپی پاسخ</string>
+    <string name="chat_copied_msg">متن در کلیپ‌بورد کپی شد.</string>
+    <string name="chat_empty_title">آماده گفتگو و جستجوی هوشمند</string>
+    <string name="chat_empty_subtitle">هر سوالی دارید بپرسید یا جستجوی زنده در اینترنت را فعال کنید تا آخرین اطلاعات وب بررسی شود.</string>
+    <string name="chat_typing">در حال پردازش پاسخ…</string>
+    <string name="chat_web_badge">منبع: جستجوی وب</string>
+
+    <!-- Image Studio -->
+    <string name="image_tab_generate">تولید تصویر جدید</string>
+    <string name="image_tab_edit">ویرایش تصویر موجود</string>
+    <string name="image_persian_label_generate">توصیف تصویر به فارسی</string>
+    <string name="image_persian_label_edit">دستور ویرایش به فارسی</string>
+    <string name="image_persian_hint_generate">مثلاً: پرتره سینمایی از یک گربه فضانورد با نورپردازی نئون آبی و زمردی…</string>
+    <string name="image_persian_hint_edit">مثلاً: پس‌زمینه را به غروب ساحل تغییر بده و نور گرم اضافه کن…</string>
+    <string name="action_translate_prompt">تبدیل فارسی به پرامپت حرفه‌ای</string>
+    <string name="translating_prompt">در حال ترجمه و بهینه‌سازی پرامپت…</string>
+    <string name="english_prompt_label">پرامپت انگلیسی (قابل ویرایش - LTR)</string>
+    <string name="english_prompt_hint">Professional English prompt will appear here…</string>
+    <string name="image_pick_title">انتخاب تصویر مرجع برای ویرایش</string>
+    <string name="image_pick_subtitle">تغییر اندازه خودکار حداکثر ۱۰۲۴ پیکسل برای پردازش سریع</string>
+    <string name="image_pick_button">انتخاب عکس از گالری</string>
+    <string name="image_change_button">تغییر عکس</string>
+    <string name="image_params_title">تنظیمات خروجی و کیفیت</string>
+    <string name="param_max_dim">حداکثر ابعاد</string>
+    <string name="param_steps">تعداد مراحل (Steps)</string>
+    <string name="param_cfg">قدرت تطابق (CFG)</string>
+    <string name="action_generate_image">شروع تولید تصویر</string>
+    <string name="action_edit_image">شروع ویرایش تصویر</string>
+    <string name="action_download">دانلود در دستگاه</string>
+    <string name="action_send_to_edit">ارسال به بخش ویرایش</string>
+    <string name="action_send_to_video">تبدیل این عکس به ویدئو</string>
+    <string name="msg_sent_to_edit">تصویر به بخش ویرایش منتقل شد.</string>
+    <string name="msg_sent_to_video">تصویر به عنوان فریم شروع ویدئو تنظیم شد.</string>
+    <string name="msg_image_missing_for_edit">برای ویرایش ابتدا یک تصویر انتخاب کنید.</string>
+    <string name="msg_prompt_required">ابتدا پرامپت انگلیسی یا ایده فارسی را وارد کنید.</string>
+
+    <!-- Video Studio -->
+    <string name="video_tab_t2v">متن به ویدئو</string>
+    <string name="video_tab_i2v">عکس به ویدئو</string>
+    <string name="video_persian_label">توصیف حرکت و دوربین به فارسی</string>
+    <string name="video_persian_hint">مثلاً: حرکت آهسته دوربین به جلو در یک جنگل مه‌آلود با پرتو نور طلایی…</string>
+    <string name="video_english_prompt_label">پرامپت حرکت انگلیسی (LTR)</string>
+    <string name="video_pick_frame_title">انتخاب تصویر فریم اول</string>
+    <string name="video_pick_frame_subtitle">تصویر شروع ویدئو را از گالری انتخاب کنید</string>
+    <string name="video_duration_label">مدت ویدئو</string>
+    <string name="video_aspect_label">نسبت تصویر</string>
+    <string name="aspect_reels">9:16 Reels</string>
+    <string name="aspect_landscape">16:9 افقی</string>
+    <string name="duration_3s">۳ ثانیه</string>
+    <string name="duration_5s">۵ ثانیه</string>
+    <string name="action_generate_video">شروع ساخت ویدئو</string>
+    <string name="action_download_mp4">دانلود فایل MP4</string>
+    <string name="msg_video_frame_required">برای حالت عکس به ویدئو ابتدا یک تصویر انتخاب کنید.</string>
+
+    <!-- Job Progress & Download -->
+    <string name="job_submitting">در حال ارسال درخواست به سرور GPU…</string>
+    <string name="job_processing">در حال پردازش روی سرور Kaggle…</string>
+    <string name="job_completed">پردازش با موفقیت تکمیل شد</string>
+    <string name="job_failed">پردازش با خطا متوقف شد</string>
+    <string name="job_cancel">لغو پیگیری</string>
+    <string name="msg_download_success">فایل با موفقیت در گالری/دانلودها ذخیره شد.</string>
+    <string name="msg_download_failed">خطا در ذخیره فایل در دستگاه.</string>
+
+    <!-- Recovery & Gallery -->
+    <string name="recovery_title">بازیابی و گالری سرور</string>
+    <string name="recovery_subtitle">فایل‌های ذخیره شده در /kaggle/working/outputs</string>
+    <string name="recovery_refresh">بروزرسانی لیست</string>
+    <string name="recovery_close">بستن</string>
+    <string name="recovery_empty_title">هنوز خروجی روی سرور ثبت نشده است</string>
+    <string name="recovery_empty_subtitle">در صورت قطع اینترنت حین ساخت عکس یا ویدئو، فایل‌های کامل‌شده اینجا در دسترس خواهند بود.</string>
+    <string name="recovery_type_image">تصویر</string>
+    <string name="recovery_type_video">ویدئو</string>
+    <string name="cd_app_logo">لوگوی استودیو هوشمند همراه</string>
+    <string name="cd_hero_bg">پس‌زمینه هدر مرکز فرماندهی</string>
+    <string name="cd_generated_image">تصویر تولید شده</string>
+    <string name="cd_selected_image">تصویر انتخاب شده</string>
+    <string name="cd_recovery_preview">پیش‌نمایش فایل بازیابی شده</string>
+</resources>

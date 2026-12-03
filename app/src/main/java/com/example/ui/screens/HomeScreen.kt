@@ -1,0 +1,428 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.FolderSpecial
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MovieCreation
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.HealthInfo
+import com.example.ui.components.StudioBadge
+import com.example.ui.components.StudioCard
+import com.example.ui.theme.StudioAmber
+import com.example.ui.theme.StudioBg
+import com.example.ui.theme.StudioBlue
+import com.example.ui.theme.StudioBorder
+import com.example.ui.theme.StudioEmerald
+import com.example.ui.theme.StudioPurple
+import com.example.ui.theme.StudioSurface
+import com.example.ui.theme.StudioSurfaceInput
+import com.example.ui.theme.StudioTextPrimary
+import com.example.ui.theme.StudioTextSecondary
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun HomeScreen(
+    healthInfo: HealthInfo,
+    bridgeIdea: String,
+    onBridgeIdeaChange: (String) -> Unit,
+    onOpenChat: () -> Unit,
+    onOpenImage: () -> Unit,
+    onOpenVideo: () -> Unit,
+    onOpenRecovery: () -> Unit,
+    onSendBridgeToImage: () -> Unit,
+    onSendBridgeToVideo: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // 1. Hero Banner Card
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_hero_banner"),
+                shape = RoundedCornerShape(22.dp),
+                color = StudioSurface,
+                border = BorderStroke(
+                    1.dp,
+                    Brush.linearGradient(
+                        colors = listOf(
+                            StudioBlue.copy(alpha = 0.65f),
+                            StudioPurple.copy(alpha = 0.45f),
+                            StudioEmerald.copy(alpha = 0.5f)
+                        )
+                    )
+                )
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_hero_studio_1796331295890),
+                        contentDescription = stringResource(R.string.cd_hero_bg),
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.45f,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        StudioBg.copy(alpha = 0.92f),
+                                        StudioSurface.copy(alpha = 0.78f),
+                                        StudioBlue.copy(alpha = 0.22f)
+                                    )
+                                )
+                            )
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.hero_title),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = StudioTextPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.hero_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = StudioTextSecondary
+                        )
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StudioBadge(
+                                text = healthInfo.vramText.ifBlank { stringResource(R.string.badge_vram) },
+                                accentColor = StudioBlue,
+                                icon = Icons.Rounded.Memory,
+                                isMono = true
+                            )
+                            StudioBadge(
+                                text = healthInfo.ramText.ifBlank { stringResource(R.string.badge_ram) },
+                                accentColor = StudioPurple,
+                                icon = Icons.Rounded.SdStorage,
+                                isMono = true
+                            )
+                            StudioBadge(
+                                text = stringResource(R.string.badge_web_search),
+                                accentColor = StudioEmerald,
+                                icon = Icons.Rounded.Public
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. 2x2 Quick-Launch Module Grid
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ModuleCard(
+                        title = stringResource(R.string.module_chat_title),
+                        description = stringResource(R.string.module_chat_desc),
+                        icon = Icons.Rounded.ChatBubble,
+                        accent = StudioBlue,
+                        onClick = onOpenChat,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("module_card_chat")
+                    )
+                    ModuleCard(
+                        title = stringResource(R.string.module_image_title),
+                        description = stringResource(R.string.module_image_desc),
+                        icon = Icons.Rounded.Brush,
+                        accent = StudioEmerald,
+                        onClick = onOpenImage,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("module_card_image")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ModuleCard(
+                        title = stringResource(R.string.module_video_title),
+                        description = stringResource(R.string.module_video_desc),
+                        icon = Icons.Rounded.MovieCreation,
+                        accent = StudioPurple,
+                        onClick = onOpenVideo,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("module_card_video")
+                    )
+                    ModuleCard(
+                        title = stringResource(R.string.module_recovery_title),
+                        description = stringResource(R.string.module_recovery_desc),
+                        icon = Icons.Rounded.FolderSpecial,
+                        accent = StudioAmber,
+                        onClick = onOpenRecovery,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("module_card_recovery")
+                    )
+                }
+            }
+        }
+
+        // 3. Quick Persian Prompt Bridge
+        item {
+            StudioCard(
+                borderColor = StudioBlue.copy(alpha = 0.42f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(StudioBlue.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = StudioBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.bridge_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = StudioTextPrimary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = bridgeIdea,
+                    onValueChange = onBridgeIdeaChange,
+                    minLines = 3,
+                    maxLines = 5,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.bridge_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StudioTextSecondary.copy(alpha = 0.7f)
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = StudioSurfaceInput,
+                        unfocusedContainerColor = StudioSurfaceInput,
+                        focusedBorderColor = StudioBlue,
+                        unfocusedBorderColor = StudioBorder,
+                        cursorColor = StudioBlue
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("bridge_persian_input")
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onSendBridgeToImage,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StudioEmerald,
+                            contentColor = Color(0xFF042018)
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("bridge_send_image_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.bridge_send_image),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Button(
+                        onClick = onSendBridgeToVideo,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StudioPurple,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("bridge_send_video_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Videocam,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.bridge_send_video),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModuleCard(
+    title: String,
+    description: String,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .height(142.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = StudioSurface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.32f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            accent.copy(alpha = 0.12f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(14.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(accent.copy(alpha = 0.18f))
+                        .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(13.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = StudioTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StudioTextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}

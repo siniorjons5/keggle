@@ -1,0 +1,439 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.ChatMessage
+import com.example.ui.components.StudioBadge
+import com.example.ui.components.StudioErrorBanner
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.StudioBg
+import com.example.ui.theme.StudioBlue
+import com.example.ui.theme.StudioBlueContainer
+import com.example.ui.theme.StudioBorder
+import com.example.ui.theme.StudioEmerald
+import com.example.ui.theme.StudioSurface
+import com.example.ui.theme.StudioSurfaceElevated
+import com.example.ui.theme.StudioSurfaceInput
+import com.example.ui.theme.StudioTextPrimary
+import com.example.ui.theme.StudioTextSecondary
+
+@Composable
+fun ChatScreen(
+    webSearchEnabled: Boolean,
+    chatInput: String,
+    messages: List<ChatMessage>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onToggleWebSearch: (Boolean) -> Unit,
+    onChatInputChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onClearChat: () -> Unit,
+    onCopyText: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size, isLoading) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size - 1)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Live Web Search Toggle Header Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = StudioSurface,
+            border = BorderStroke(
+                1.dp,
+                if (webSearchEnabled) StudioBlue.copy(alpha = 0.55f) else StudioBorder
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(
+                                if (webSearchEnabled) StudioBlue.copy(alpha = 0.18f)
+                                else StudioSurfaceElevated
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = if (webSearchEnabled) StudioBlue else StudioTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "🌐 ${stringResource(R.string.chat_web_search_toggle)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = StudioTextPrimary
+                        )
+                        Text(
+                            text = stringResource(
+                                if (webSearchEnabled) R.string.chat_web_search_active
+                                else R.string.chat_web_search_inactive
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (webSearchEnabled) StudioEmerald else StudioTextSecondary
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (messages.isNotEmpty()) {
+                        IconButton(
+                            onClick = onClearChat,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("chat_clear_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = stringResource(R.string.chat_clear_cd),
+                                tint = StudioTextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = webSearchEnabled,
+                        onCheckedChange = onToggleWebSearch,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = StudioBlue,
+                            uncheckedThumbColor = StudioTextSecondary,
+                            uncheckedTrackColor = StudioSurfaceInput,
+                            uncheckedBorderColor = StudioBorder
+                        ),
+                        modifier = Modifier.testTag("web_search_switch")
+                    )
+                }
+            }
+        }
+
+        if (!errorMessage.isNullOrBlank()) {
+            StudioErrorBanner(message = errorMessage)
+        }
+
+        // Message History Bubble View
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            if (messages.isEmpty() && !isLoading) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(62.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(StudioBlue.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = StudioBlue,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.chat_empty_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = StudioTextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = stringResource(R.string.chat_empty_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioTextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(messages, key = { it.id }) { msg ->
+                        ChatBubbleItem(
+                            message = msg,
+                            onCopy = { onCopyText(msg.text) }
+                        )
+                    }
+
+                    if (isLoading) {
+                        item(key = "typing_indicator") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = StudioSurface,
+                                    border = BorderStroke(1.dp, StudioBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(15.dp),
+                                            strokeWidth = 2.dp,
+                                            color = StudioBlue
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.chat_typing),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = StudioTextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom Chat Input Bar
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = StudioSurface,
+            border = BorderStroke(1.dp, StudioBorder)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = chatInput,
+                    onValueChange = onChatInputChange,
+                    maxLines = 4,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.chat_input_placeholder),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = StudioTextSecondary.copy(alpha = 0.7f)
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = StudioSurfaceInput,
+                        unfocusedContainerColor = StudioSurfaceInput,
+                        focusedBorderColor = StudioBlue,
+                        unfocusedBorderColor = Color.Transparent,
+                        cursorColor = StudioBlue
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("chat_message_input")
+                )
+
+                val canSend = chatInput.isNotBlank() && !isLoading
+                IconButton(
+                    onClick = onSend,
+                    enabled = canSend,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (canSend) StudioBlue else StudioSurfaceElevated)
+                        .testTag("chat_send_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = stringResource(R.string.chat_send_cd),
+                        tint = if (canSend) Color.White else StudioTextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatBubbleItem(
+    message: ChatMessage,
+    onCopy: () -> Unit
+) {
+    val alignment = if (message.isUser) Arrangement.Start else Arrangement.End
+    val bubbleShape = if (message.isUser) {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 6.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+    } else {
+        RoundedCornerShape(topStart = 6.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+    }
+    val bubbleColor = if (message.isUser) StudioBlueContainer else StudioSurface
+    val borderColor = if (message.isUser) StudioBlue.copy(alpha = 0.55f) else StudioBorder
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = alignment
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 360.dp),
+            shape = bubbleShape,
+            color = bubbleColor,
+            border = BorderStroke(1.dp, borderColor)
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!message.isUser && message.webSearchUsed) {
+                    StudioBadge(
+                        text = stringResource(R.string.chat_web_badge),
+                        accentColor = StudioEmerald,
+                        icon = Icons.Rounded.Language
+                    )
+                }
+
+                Text(
+                    text = message.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = StudioTextPrimary
+                )
+
+                if (!message.isUser && message.sources.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(StudioBg.copy(alpha = 0.65f))
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        message.sources.take(4).forEach { src ->
+                            Text(
+                                text = "• $src",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily
+                                ),
+                                color = StudioBlue,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                if (!message.isUser) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Surface(
+                            onClick = onCopy,
+                            shape = RoundedCornerShape(10.dp),
+                            color = StudioSurfaceElevated,
+                            border = BorderStroke(1.dp, StudioBorder),
+                            modifier = Modifier.testTag("chat_copy_response_${message.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = stringResource(R.string.chat_copy_cd),
+                                    tint = StudioTextSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.chat_copy_cd),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = StudioTextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

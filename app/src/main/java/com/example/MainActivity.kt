@@ -1,0 +1,275 @@
+package com.example
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Color as AndroidColor
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.KaggleServerTemplate
+import com.example.data.StudioTab
+import com.example.ui.components.RecoveryGalleryOverlay
+import com.example.ui.components.StudioBottomNav
+import com.example.ui.components.StudioTopBar
+import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.ImageStudioScreen
+import com.example.ui.screens.VideoStudioScreen
+import com.example.ui.theme.MobileAIStudioTheme
+import com.example.ui.theme.StudioBg
+import com.example.ui.theme.StudioBlue
+import com.example.ui.theme.StudioSurfaceElevated
+import com.example.ui.theme.StudioTextPrimary
+import com.example.ui.viewmodel.StudioViewModel
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.parseColor("#090D16")),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.parseColor("#090D16"))
+        )
+        setContent {
+            MobileAIStudioTheme {
+                MobileAIStudioApp()
+            }
+        }
+    }
+}
+
+@Composable
+fun MobileAIStudioApp(
+    viewModel: StudioViewModel = viewModel()
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        viewModel.snackbarEvents.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    // Back press on secondary tabs returns cleanly to Home Dashboard
+    BackHandler(enabled = state.currentTab != StudioTab.HOME && !state.isRecoveryOpen) {
+        viewModel.selectTab(StudioTab.HOME)
+    }
+
+    fun copyToClipboard(label: String, text: String, toastMessage: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar(toastMessage)
+        }
+    }
+
+    // Centered responsive mobile-first shell (max 520dp on tablets/foldables, 100% on phones)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(StudioBg),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 520.dp)
+        ) {
+            Scaffold(
+                containerColor = StudioBg,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    StudioTopBar(
+                        subtitleGpu = state.healthInfo.gpuName,
+                        connectionStatus = state.connectionStatus,
+                        isDrawerOpen = state.isConnectionDrawerOpen,
+                        serverUrlInput = state.serverUrlInput,
+                        connectionMessage = state.connectionMessage,
+                        onToggleDrawer = viewModel::toggleConnectionDrawer,
+                        onUrlChanged = viewModel::updateServerUrlInput,
+                        onTestAndConnect = { viewModel.testAndConnect(silent = false) },
+                        onCopyKaggleCode = {
+                            copyToClipboard(
+                                label = "Kaggle FastAPI Server",
+                                text = KaggleServerTemplate.FASTAPI_PYTHON_CODE,
+                                toastMessage = context.getString(R.string.msg_kaggle_code_copied)
+                            )
+                        }
+                    )
+                },
+                bottomBar = {
+                    StudioBottomNav(
+                        currentTab = state.currentTab,
+                        onSelectTab = viewModel::selectTab
+                    )
+                },
+                snackbarHost = {
+                    SnackbarHost(hostState = snackbarHostState) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            containerColor = StudioSurfaceElevated,
+                            contentColor = StudioTextPrimary,
+                            actionColor = StudioBlue,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .imePadding()
+                ) {
+                    Crossfade(
+                        targetState = state.currentTab,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "studio_tab_crossfade"
+                    ) { tab ->
+                        when (tab) {
+                            StudioTab.HOME -> HomeScreen(
+                                healthInfo = state.healthInfo,
+                                bridgeIdea = state.bridgePersianIdea,
+                                onBridgeIdeaChange = viewModel::updateBridgeIdea,
+                                onOpenChat = { viewModel.selectTab(StudioTab.CHAT) },
+                                onOpenImage = { viewModel.selectTab(StudioTab.IMAGE) },
+                                onOpenVideo = { viewModel.selectTab(StudioTab.VIDEO) },
+                                onOpenRecovery = viewModel::openRecoveryGallery,
+                                onSendBridgeToImage = viewModel::sendBridgeToImage,
+                                onSendBridgeToVideo = viewModel::sendBridgeToVideo
+                            )
+
+                            StudioTab.CHAT -> ChatScreen(
+                                webSearchEnabled = state.webSearchEnabled,
+                                chatInput = state.chatInput,
+                                messages = state.chatMessages,
+                                isLoading = state.isChatLoading,
+                                errorMessage = state.chatError,
+                                onToggleWebSearch = viewModel::toggleWebSearch,
+                                onChatInputChange = viewModel::updateChatInput,
+                                onSend = viewModel::sendChatMessage,
+                                onClearChat = viewModel::clearChat,
+                                onCopyText = { txt ->
+                                    copyToClipboard(
+                                        label = "Chat Reply",
+                                        text = txt,
+                                        toastMessage = context.getString(R.string.chat_copied_msg)
+                                    )
+                                }
+                            )
+
+                            StudioTab.IMAGE -> ImageStudioScreen(
+                                subTab = state.imageSubTab,
+                                persianPrompt = state.imagePersianPrompt,
+                                englishPrompt = state.imageEnglishPrompt,
+                                isTranslating = state.isImageTranslating,
+                                referenceImage = state.editReferenceImage,
+                                maxDim = state.imageMaxDim,
+                                steps = state.imageSteps,
+                                cfg = state.imageCfg,
+                                jobState = state.imageJob,
+                                errorMessage = state.imageError,
+                                isBusyTransfer = state.isDownloadingMedia,
+                                onSelectSubTab = viewModel::selectImageSubTab,
+                                onPersianPromptChange = viewModel::updateImagePersianPrompt,
+                                onEnglishPromptChange = viewModel::updateImageEnglishPrompt,
+                                onTranslatePrompt = viewModel::translateImagePrompt,
+                                onImagePicked = viewModel::onEditImagePicked,
+                                onClearReferenceImage = viewModel::clearEditReferenceImage,
+                                onMaxDimChange = viewModel::updateImageMaxDim,
+                                onStepsChange = viewModel::updateImageSteps,
+                                onCfgChange = viewModel::updateImageCfg,
+                                onStartJob = viewModel::startImageJob,
+                                onCancelJob = viewModel::cancelImagePolling,
+                                onDownloadImage = { url, name ->
+                                    viewModel.downloadMedia(url, name, isVideo = false)
+                                },
+                                onSendToEdit = viewModel::sendRemoteImageToEdit,
+                                onSendToVideo = viewModel::sendRemoteImageToVideo
+                            )
+
+                            StudioTab.VIDEO -> VideoStudioScreen(
+                                subTab = state.videoSubTab,
+                                persianPrompt = state.videoPersianPrompt,
+                                englishPrompt = state.videoEnglishPrompt,
+                                isTranslating = state.isVideoTranslating,
+                                startFrame = state.videoStartFrame,
+                                durationSeconds = state.videoDurationSeconds,
+                                aspectRatio = state.videoAspectRatio,
+                                jobState = state.videoJob,
+                                errorMessage = state.videoError,
+                                isBusyTransfer = state.isDownloadingMedia,
+                                onSelectSubTab = viewModel::selectVideoSubTab,
+                                onPersianPromptChange = viewModel::updateVideoPersianPrompt,
+                                onEnglishPromptChange = viewModel::updateVideoEnglishPrompt,
+                                onTranslatePrompt = viewModel::translateVideoPrompt,
+                                onFramePicked = viewModel::onVideoFramePicked,
+                                onClearStartFrame = viewModel::clearVideoStartFrame,
+                                onDurationChange = viewModel::updateVideoDuration,
+                                onAspectRatioChange = viewModel::updateVideoAspectRatio,
+                                onStartVideoJob = viewModel::startVideoJob,
+                                onCancelJob = viewModel::cancelVideoPolling,
+                                onDownloadMp4 = { url, name ->
+                                    viewModel.downloadMedia(url, name, isVideo = true)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Full-Screen Server Recovery & Output History Overlay
+            if (state.isRecoveryOpen) {
+                RecoveryGalleryOverlay(
+                    outputs = state.recoveryOutputs,
+                    isLoading = state.isRecoveryLoading,
+                    errorMessage = state.recoveryError,
+                    isBusyTransfer = state.isDownloadingMedia,
+                    onRefresh = viewModel::refreshRecoveryOutputs,
+                    onClose = viewModel::closeRecoveryGallery,
+                    onDownload = { item ->
+                        viewModel.downloadMedia(item.url, item.fileName, isVideo = item.isVideo)
+                    },
+                    onSendImageToEdit = viewModel::sendRemoteImageToEdit,
+                    onSendImageToVideo = viewModel::sendRemoteImageToVideo,
+                    onOpenVideoInStudio = viewModel::openVideoOutputInStudio,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}

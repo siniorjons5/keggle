@@ -1,0 +1,6 @@
+{
+  "name": "استودیو هوشمند همراه",
+  "description": "استودیو هوشمند همراه فارسی با اتصال به سرور FastAPI روی Kaggle برای چت و جستجوی زنده وب، تولید و ویرایش تصویر، ساخت ویدئو و بازیابی خروجی‌ها",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

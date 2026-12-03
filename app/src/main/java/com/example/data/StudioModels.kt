@@ -1,0 +1,140 @@
+package com.example.data
+
+enum class StudioTab {
+    HOME,
+    CHAT,
+    IMAGE,
+    VIDEO
+}
+
+enum class ConnectionStatus {
+    DISCONNECTED,
+    CHECKING,
+    CONNECTED
+}
+
+enum class ImageSubTab {
+    GENERATE,
+    EDIT
+}
+
+enum class VideoSubTab {
+    TEXT_TO_VIDEO,
+    IMAGE_TO_VIDEO
+}
+
+enum class JobPhase {
+    IDLE,
+    SUBMITTING,
+    RUNNING,
+    COMPLETED,
+    FAILED
+}
+
+data class HealthInfo(
+    val ok: Boolean = true,
+    val gpuName: String = "GPU T4 x2",
+    val vramText: String = "30GB VRAM",
+    val ramText: String = "30GB RAM",
+    val message: String = ""
+)
+
+data class ChatMessage(
+    val id: String,
+    val isUser: Boolean,
+    val text: String,
+    val webSearchUsed: Boolean = false,
+    val sources: List<String> = emptyList(),
+    val timestampMillis: Long = System.currentTimeMillis()
+)
+
+data class PickedImage(
+    val bytes: ByteArray,
+    val fileName: String,
+    val width: Int,
+    val height: Int
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PickedImage) return false
+        return fileName == other.fileName && width == other.width && height == other.height && bytes.contentEquals(other.bytes)
+    }
+
+    override fun hashCode(): Int {
+        var result = bytes.contentHashCode()
+        result = 31 * result + fileName.hashCode()
+        result = 31 * result + width
+        result = 31 * result + height
+        return result
+    }
+}
+
+data class ActiveJobState(
+    val jobId: String? = null,
+    val phase: JobPhase = JobPhase.IDLE,
+    val progress: Float = 0f,
+    val statusText: String = "",
+    val resultUrl: String? = null,
+    val errorText: String? = null
+)
+
+data class ServerOutputItem(
+    val id: String,
+    val fileName: String,
+    val url: String,
+    val isVideo: Boolean,
+    val sizeLabel: String = "",
+    val createdAtLabel: String = ""
+)
+
+data class StudioUiState(
+    val currentTab: StudioTab = StudioTab.HOME,
+    val serverUrlInput: String = "",
+    val connectedBaseUrl: String = "",
+    val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+    val isConnectionDrawerOpen: Boolean = false,
+    val connectionMessage: String? = null,
+    val healthInfo: HealthInfo = HealthInfo(),
+
+    // Home Quick Bridge
+    val bridgePersianIdea: String = "",
+
+    // Chat
+    val webSearchEnabled: Boolean = true,
+    val chatInput: String = "",
+    val chatMessages: List<ChatMessage> = emptyList(),
+    val isChatLoading: Boolean = false,
+    val chatError: String? = null,
+
+    // Image Studio
+    val imageSubTab: ImageSubTab = ImageSubTab.GENERATE,
+    val imagePersianPrompt: String = "",
+    val imageEnglishPrompt: String = "",
+    val isImageTranslating: Boolean = false,
+    val editReferenceImage: PickedImage? = null,
+    val imageMaxDim: Int = 1024,
+    val imageSteps: Int = 20,
+    val imageCfg: Float = 3.5f,
+    val imageJob: ActiveJobState = ActiveJobState(),
+    val imageError: String? = null,
+
+    // Video Studio
+    val videoSubTab: VideoSubTab = VideoSubTab.TEXT_TO_VIDEO,
+    val videoPersianPrompt: String = "",
+    val videoEnglishPrompt: String = "",
+    val isVideoTranslating: Boolean = false,
+    val videoStartFrame: PickedImage? = null,
+    val videoDurationSeconds: Int = 5,
+    val videoAspectRatio: String = "9:16",
+    val videoJob: ActiveJobState = ActiveJobState(),
+    val videoError: String? = null,
+
+    // Recovery Gallery
+    val isRecoveryOpen: Boolean = false,
+    val isRecoveryLoading: Boolean = false,
+    val recoveryOutputs: List<ServerOutputItem> = emptyList(),
+    val recoveryError: String? = null,
+
+    // Busy transfer/download indicator
+    val isDownloadingMedia: Boolean = false
+)
