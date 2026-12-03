@@ -213,23 +213,24 @@ os.makedirs(CACHE_DIR, exist_ok=True)
 LOCAL_MODEL_DIR = f"{CACHE_DIR}/$expectedSubfolder"
 
 if not os.path.exists(LOCAL_MODEL_DIR):
-    print("🔍 در حال جستجوی پوشه '$expectedSubfolder' داخل Models_Cache...")
-    # دریافت لیست زیرپوشه‌های داخل پوشه اصلی Models_Cache بدون دانلود فایل‌ها
+    print("🔍 در حال جستجوی پوشه '$expectedSubfolder' در Google Drive...")
     folder_items = gdown.download_folder(id="$cleanDriveId", skip_download=True, quiet=True)
     target_sub_id = None
     for item in folder_items:
-        if "$expectedSubfolder" in item.path:
-            # استخراج آیدی زیرپوشه یا دانلود مستقیم فایل‌های همان زیرپوشه
+        if item.path.strip("/").split("/")[0] == "$expectedSubfolder":
+            # پیدا کردن آیدی زیرپوشه یا دانلود مستقیم فایل‌های همان زیرپوشه
+            os.makedirs(os.path.join(CACHE_DIR, os.path.dirname(item.path)), exist_ok=True)
+            gdown.download(id=item.id, output=os.path.join(CACHE_DIR, item.path), quiet=False)
             target_sub_id = item.id
-            break
-    # دانلود مستقیم فقط فایل‌های مربوط به مدل انتخابی:
-    gdown.download_folder(id="$cleanDriveId", output=CACHE_DIR, quiet=False)
+    if target_sub_id is None:
+        raise RuntimeError("پوشه '$expectedSubfolder' در این مسیر گوگل درایو پیدا نشد! مطمئن شوید آیدی پوشه اصلی Models_Cache را وارد کرده‌اید.")
 SELECTED_SOURCE = LOCAL_MODEL_DIR
 """
         } else {
             """
 SELECTED_SOURCE = "${selectedModel.repoId}"
 """
+        }
         }
         }
 
