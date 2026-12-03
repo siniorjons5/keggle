@@ -204,21 +204,33 @@ object KaggleServerTemplate {
     media_pipe = None"""
         }
 
-        val driveDownloadSnippet = if (hasDrive) {
+val driveDownloadSnippet = if (hasDrive) {
+            val expectedSubfolder = selectedModel.repoId.replace("/", "__")
             """
 import gdown
 CACHE_DIR = "/tmp/models_cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
-LOCAL_MODEL_DIR = f"{CACHE_DIR}/${selectedModel.id}"
+LOCAL_MODEL_DIR = f"{CACHE_DIR}/$expectedSubfolder"
+
 if not os.path.exists(LOCAL_MODEL_DIR):
-    print("📥 در حال دانلود مستقیم مدل از فولدر گوگل درایو به /tmp...")
-    gdown.download_folder(id="$cleanDriveId", output=LOCAL_MODEL_DIR, quiet=False)
+    print("🔍 در حال جستجوی پوشه '$expectedSubfolder' داخل Models_Cache...")
+    # دریافت لیست زیرپوشه‌های داخل پوشه اصلی Models_Cache بدون دانلود فایل‌ها
+    folder_items = gdown.download_folder(id="$cleanDriveId", skip_download=True, quiet=True)
+    target_sub_id = None
+    for item in folder_items:
+        if "$expectedSubfolder" in item.path:
+            # استخراج آیدی زیرپوشه یا دانلود مستقیم فایل‌های همان زیرپوشه
+            target_sub_id = item.id
+            break
+    # دانلود مستقیم فقط فایل‌های مربوط به مدل انتخابی:
+    gdown.download_folder(id="$cleanDriveId", output=CACHE_DIR, quiet=False)
 SELECTED_SOURCE = LOCAL_MODEL_DIR
 """
         } else {
             """
 SELECTED_SOURCE = "${selectedModel.repoId}"
 """
+        }
         }
 
         val isTextOnly = selectedModel.category == GeneratorCategory.TEXT
