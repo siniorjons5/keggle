@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
@@ -38,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.StudioTab
+import com.example.ui.theme.StudioAmber
 import com.example.ui.theme.StudioBg
 import com.example.ui.theme.StudioBlue
 import com.example.ui.theme.StudioBorder
@@ -47,7 +50,8 @@ import com.example.ui.theme.StudioTextSecondary
 
 private data class NavTabSpec(
     val tab: StudioTab,
-    val labelRes: Int,
+    val labelRes: Int? = null,
+    val directLabel: String? = null,
     val activeIcon: ImageVector,
     val inactiveIcon: ImageVector,
     val accent: Color,
@@ -92,6 +96,14 @@ fun StudioBottomNav(
             inactiveIcon = Icons.Outlined.Movie,
             accent = StudioPurple,
             testTag = "nav_tab_video"
+        ),
+        NavTabSpec(
+            tab = StudioTab.NOTEBOOKS,
+            directLabel = "نوت‌بوک‌ها",
+            activeIcon = Icons.Rounded.Bookmark,
+            inactiveIcon = Icons.Outlined.BookmarkBorder,
+            accent = StudioAmber,
+            testTag = "nav_tab_notebooks"
         )
     )
 
@@ -109,13 +121,13 @@ fun StudioBottomNav(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabs.forEach { item ->
                     val selected = currentTab == item.tab
-                    val label = stringResource(item.labelRes)
+                    val label = item.directLabel ?: stringResource(item.labelRes!!)
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -132,7 +144,7 @@ fun StudioBottomNav(
                                 .background(
                                     if (selected) item.accent.copy(alpha = 0.18f) else Color.Transparent
                                 )
-                                .padding(horizontal = 14.dp, vertical = 4.dp),
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -148,6 +160,7 @@ fun StudioBottomNav(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = if (selected) item.accent else StudioTextSecondary,
+                            maxLines = 1,
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
