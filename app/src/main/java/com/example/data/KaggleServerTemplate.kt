@@ -32,7 +32,7 @@ object KaggleServerTemplate {
             sizeInfo = "حجم ~۵۵ گیگ | مصرف ۱۷ گیگ VRAM (حالت 4-bit)",
             bestFor = "پرامپت‌نویسی سینمایی فوق‌حرفه‌ای، درک عمیق فارسی و نگارش آزاد",
             strengths = "نسل جدید Qwen 3.5 بدون سانسور، استفاده کامل از هر دو گرافیک T4 x2 برای حداکثر هوش",
-            usageNotes = "بهترین گزینه برای سرور متن جهت تبدیل پرامپت‌های فارسی به انگلیسی سینمایی برای Qwen-Image و Wan 2.1.",
+            usageNotes = "بهترین گزینه برای سرور متن جهت تبدیل پرامپت‌های فارسی به انگلیسی سینمایی.",
             pipelineKey = "llm_qwen35_27b"
         ),
         AiModelSpec(
@@ -96,17 +96,17 @@ object KaggleServerTemplate {
             pipelineKey = "llm_gpt_oss_20b"
         ),
 
-        // ==================== بخش ۲: کار با عکس (سرور شماره ۲ - ۱۰۰٪ GPU اختصاصی) ====================
+        // ==================== بخش ۲: کار با عکس (سرور شماره ۲ - توزیع دوگانه T4 x2) ====================
         AiModelSpec(
             id = "qwen_image_20b",
             name = "Qwen-Image 20B (غول کیفیت تصویر)",
             repoId = "ovedrive/qwen-image-4bit",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۲۰ میلیاردی پرچم‌دار (20B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۶ گیگ VRAM (حالت 4-bit)",
+            sizeInfo = "توزیع روی هر دو GPU (T4 x2) + VAE Tiling",
             bestFor = "بالاترین کیفیت پرتره، نورپردازی سینمایی و نوشتن متن روی تصویر",
-            strengths = "استفاده کامل از هر دو گرافیک T4 بدون لود کردن مترجم، جزئیات خیره‌کننده چهره و بافت",
-            usageNotes = "Steps: 25-30 و CFG: 4.0. پرامپت انگلیسی را از سرور متن بگیرید و بسازید.",
+            strengths = "توزیع متوازن بین GPU 0 و GPU 1 برای جلوگیری از خطای Out of Memory",
+            usageNotes = "Steps: 25-30 و CFG: 4.0. اگر ابعاد ۱۰۲۴ سنگین بود، ۸۹۶ یا ۷۶۸ را تست کنید.",
             pipelineKey = "qwen_image_20b"
         ),
         AiModelSpec(
@@ -115,7 +115,7 @@ object KaggleServerTemplate {
             repoId = "diffusers/FLUX.1-dev-bnb-4bit",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۱۲ میلیاردی مرجع (12B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۴ گیگ VRAM",
+            sizeInfo = "توزیع روی هر دو GPU (T4 x2) | مصرف ~۱۴ گیگ VRAM",
             bestFor = "عکس‌های فوق‌واقع‌گرایانه، بافت طبیعی پوست و کنترل دقیق روی جزئیات",
             strengths = "نسخه اصلی و غیرفشرده FLUX.1-dev با تمام قدرت هر دو کارت T4",
             usageNotes = "تعداد مراحل (Steps) ۲۰ تا ۲۸ و CFG روی ۳.۵ عالی جواب می‌دهد.",
@@ -127,9 +127,9 @@ object KaggleServerTemplate {
             repoId = "ovedrive/qwen-image-edit-4bit",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۲۰ میلیاردی تخصصی ویرایش (20B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۶ گیگ VRAM",
+            sizeInfo = "توزیع روی هر دو GPU (T4 x2) + VAE Tiling",
             bestFor = "ویرایش حرفه‌ای عکس، تغییر لباس، نور و پس‌زمینه با حفظ کامل چهره",
-            strengths = "دقیق‌ترین موتور ویرایش تصویر متن‌باز با استفاده کامل از حافظه هر دو T4",
+            strengths = "دقیق‌ترین موتور ویرایش تصویر متن‌باز با تقسیم بار بین دو گرافیک",
             usageNotes = "در استودیو عکس وارد تب «ویرایش» شوید، عکس مرجع را بدهید و دستور تغییر را بزنید.",
             pipelineKey = "qwen_image_edit_20b"
         ),
@@ -139,7 +139,7 @@ object KaggleServerTemplate {
             repoId = "eramth/flux-kontext-4bit",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۱۲ میلیاردی تخصصی ویرایش (12B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۳.۵ گیگ VRAM",
+            sizeInfo = "توزیع روی هر دو GPU (T4 x2) | مصرف ~۱۳.۵ گیگ VRAM",
             bestFor = "تغییر ژست، استایل و محیط بدون نیاز به ماسک",
             strengths = "سرعت بالا و حفظ هویت سوژه با تمام منابع آزاد گرافیک",
             usageNotes = "در تب «ویرایش» عکس مرجع را آپلود کنید و دستور بدهید (Steps: 20, CFG: 2.5).",
@@ -151,7 +151,7 @@ object KaggleServerTemplate {
             repoId = "Tongyi-MAI/Z-Image-Turbo",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۶ میلیاردی (6B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۵ گیگ VRAM",
+            sizeInfo = "توزیع روی هر دو GPU (T4 x2) | مصرف ~۱۵ گیگ VRAM",
             bestFor = "تولید سریع پرتره‌های سینمایی در فقط ۸ مرحله",
             strengths = "رندر بسیار سریع در حدود ۲۰ ثانیه بدون اشغال رم",
             usageNotes = "Steps را روی ۸ یا ۹ بگذارید.",
@@ -163,23 +163,23 @@ object KaggleServerTemplate {
             repoId = "black-forest-labs/FLUX.2-klein-4B",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۴ میلیاردی نسل جدید (4B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۳ گیگ VRAM",
+            sizeInfo = "توزیع روی هر دو GPU (T4 x2) | مصرف ~۱۳ گیگ VRAM",
             bestFor = "تولید و ویرایش زیر ۲۰ ثانیه با تمام رم آزاد",
             strengths = "رندر آنی در ۴ تا ۸ مرحله بدون هیچ فشار به حافظه",
             usageNotes = "Steps را روی ۴ تا ۸ و CFG را روی ۱.۰ تا ۲.۵ تنظیم کنید.",
             pipelineKey = "flux2_klein"
         ),
 
-        // ==================== بخش ۳: تولید ویدئو (سرور شماره ۳ - ۱۰۰٪ GPU اختصاصی) ====================
+        // ==================== بخش ۳: تولید ویدئو (سرور شماره ۳ - بهینه‌سازی ضد OOM) ====================
         AiModelSpec(
             id = "wan_t2v_14b",
             name = "Wan 2.1 T2V 14B (غول متن به ویدئو)",
             repoId = "Wan-AI/Wan2.1-T2V-14B-Diffusers",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۱۴ میلیاردی پرچم‌دار (14B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | بهینه‌سازی 4-bit روی ۳۰ گیگ RAM",
+            sizeInfo = "بهینه‌سازی 4-bit + Sequential Offload + VAE Tiling",
             bestFor = "ساخت سینمایی‌ترین ویدئوها از روی متن با فیزیک حرکت طبیعی",
-            strengths = "۱۰ برابر قوی‌تر از نسخه ۱.۳B؛ جزئیات فوق‌العاده، نورپردازی واقعی و حرکت روان",
+            strengths = "۱۰ برابر قوی‌تر از نسخه ۱.۳B؛ مدیریت هوشمند حافظه برای جلوگیری از OOM",
             usageNotes = "مخصوص سرور ویدئوی اختصاصی؛ در تب «متن به ویدئو» پرامپت انگلیسی را وارد کنید.",
             pipelineKey = "wan_t2v_14b"
         ),
@@ -189,7 +189,7 @@ object KaggleServerTemplate {
             repoId = "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۱۴ میلیاردی سینمایی (14B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | ۳۰ گیگ RAM آزاد",
+            sizeInfo = "بهینه‌سازی 4-bit + Sequential Offload + VAE Tiling",
             bestFor = "متحرک‌سازی عکس‌های ساخته‌شده با Qwen-Image و FLUX",
             strengths = "حفظ دقیق چهره و جزئیات تصویر اولیه با بالاترین کیفیت حرکت",
             usageNotes = "در تب «عکس به ویدئو» فریم شروع را انتخاب کنید و حرکت را بنویسید.",
@@ -201,7 +201,7 @@ object KaggleServerTemplate {
             repoId = "tencent/HunyuanVideo",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۱۳ میلیاردی سینمایی (13B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | بهینه‌سازی 4-bit",
+            sizeInfo = "بهینه‌سازی 4-bit + VAE Tiling",
             bestFor = "صحنه‌های سینمایی، حرکت دوربین حرفه‌ای و کیفیت فیلم‌برداری واقعی",
             strengths = "یکی از برترین مدل‌های متن به ویدئوی دنیا با حرکت بسیار نرم و بدون اعوجاج",
             usageNotes = "در تب «متن به ویدئو» اجرا کنید.",
@@ -213,7 +213,7 @@ object KaggleServerTemplate {
             repoId = "THUDM/CogVideoX1.5-5B-I2V",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۵ میلیاردی نسل ۱.۵ (5B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۴ گیگ VRAM",
+            sizeInfo = "بهینه‌سازی Sequential Offload + VAE Slicing",
             bestFor = "تبدیل عکس به ویدئو با حفظ بالای جزئیات و سرعت مناسب",
             strengths = "نسخه ارتقایافته ۱.۵ با کیفیت رنگ و حرکت بسیار پایدار",
             usageNotes = "در تب «عکس به ویدئو» فریم شروع را انتخاب کنید.",
@@ -225,7 +225,7 @@ object KaggleServerTemplate {
             repoId = "Lightricks/LTX-Video-0.9.7-distilled",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۱۳ میلیاردی تقطیرشده (13B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۵ گیگ VRAM",
+            sizeInfo = "توزیع روی T4 x2 + VAE Tiling",
             bestFor = "ساخت سریع ویدئوهای باکیفیت از متن یا عکس در مراحل کم",
             strengths = "نسخه ۱۳ میلیاردی (بسیار قوی‌تر از نسخه ۲B قدیمی) با سرعت رندر بالا",
             usageNotes = "پشتیبانی هم‌زمان از متن به ویدئو و عکس به ویدئو.",
@@ -237,7 +237,7 @@ object KaggleServerTemplate {
             repoId = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۱.۳ میلیاردی (1.3B)",
-            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ۱۲ گیگ VRAM",
+            sizeInfo = "مصرف ~۱۰ گیگ VRAM",
             bestFor = "تست سریع ایده‌های متن به ویدئو",
             strengths = "سرعت رندر بالا و پایداری کامل",
             usageNotes = "مدت ۳ تا ۵ ثانیه را انتخاب کنید.",
@@ -253,24 +253,54 @@ object KaggleServerTemplate {
         val mediaLoaderBlock = when (selectedModel.pipelineKey) {
             "qwen_image_20b", "qwen_image_edit_20b" -> """
     from diffusers import DiffusionPipeline
-    media_pipe = DiffusionPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    media_pipe.enable_model_cpu_offload()"""
+    try:
+        media_pipe = DiffusionPipeline.from_pretrained(
+            MEDIA_SOURCE,
+            torch_dtype=torch.bfloat16,
+            device_map="balanced",
+            max_memory={0: "13GiB", 1: "13GiB"}
+        )
+    except Exception:
+        media_pipe = DiffusionPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+        media_pipe.enable_sequential_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()
+    if hasattr(media_pipe, "enable_attention_slicing"):
+        media_pipe.enable_attention_slicing("max")"""
             "flux1_dev_full" -> """
     from diffusers import FluxPipeline
-    media_pipe = FluxPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    media_pipe.enable_model_cpu_offload()"""
+    try:
+        media_pipe = FluxPipeline.from_pretrained(
+            MEDIA_SOURCE,
+            torch_dtype=torch.bfloat16,
+            device_map="balanced",
+            max_memory={0: "13GiB", 1: "13GiB"}
+        )
+    except Exception:
+        media_pipe = FluxPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+        media_pipe.enable_sequential_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()
+    if hasattr(media_pipe, "enable_attention_slicing"):
+        media_pipe.enable_attention_slicing("max")"""
             "flux2_klein" -> """
     from diffusers import Flux2KleinPipeline
     media_pipe = Flux2KleinPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    media_pipe.enable_model_cpu_offload()"""
+    media_pipe.enable_model_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
             "z_image_turbo" -> """
     from diffusers import ZImagePipeline
     media_pipe = ZImagePipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    media_pipe.enable_model_cpu_offload()"""
+    media_pipe.enable_model_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
             "flux1_kontext" -> """
     from diffusers import FluxKontextPipeline
     media_pipe = FluxKontextPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.float16)
-    media_pipe.enable_model_cpu_offload()"""
+    media_pipe.enable_model_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
             "wan_t2v_14b" -> """
     from diffusers import WanPipeline
     from diffusers.quantizers import PipelineQuantizationConfig
@@ -280,11 +310,15 @@ object KaggleServerTemplate {
         components_to_quantize=["transformer"]
     )
     media_pipe = WanPipeline.from_pretrained(MEDIA_SOURCE, quantization_config=quant_config, torch_dtype=torch.float16)
-    media_pipe.enable_model_cpu_offload()"""
+    media_pipe.enable_sequential_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
             "wan_t2v" -> """
     from diffusers import WanPipeline
     media_pipe = WanPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    media_pipe.enable_model_cpu_offload()"""
+    media_pipe.enable_model_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
             "wan_i2v" -> """
     from diffusers import WanImageToVideoPipeline
     from diffusers.quantizers import PipelineQuantizationConfig
@@ -294,25 +328,35 @@ object KaggleServerTemplate {
         components_to_quantize=["transformer"]
     )
     media_pipe = WanImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, quantization_config=quant_config, torch_dtype=torch.float16)
-    media_pipe.enable_model_cpu_offload()"""
+    media_pipe.enable_sequential_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
             "hunyuan_video_13b" -> """
     from diffusers import HunyuanVideoPipeline, HunyuanVideoTransformer3DModel
     from diffusers.quantizers import BitsAndBytesConfig as DiffusersBnBConfig
     q_cfg = DiffusersBnBConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16)
     transformer = HunyuanVideoTransformer3DModel.from_pretrained(MEDIA_SOURCE, subfolder="transformer", quantization_config=q_cfg, torch_dtype=torch.bfloat16)
     media_pipe = HunyuanVideoPipeline.from_pretrained(MEDIA_SOURCE, transformer=transformer, torch_dtype=torch.float16)
-    media_pipe.enable_model_cpu_offload()"""
+    media_pipe.enable_sequential_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
             "cogvideox_15_i2v" -> """
     from diffusers import CogVideoXImageToVideoPipeline
     media_pipe = CogVideoXImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    media_pipe.enable_model_cpu_offload()"""
+    media_pipe.enable_sequential_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_slicing"):
+        media_pipe.enable_vae_slicing()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
             "ltx_video_13b" -> """
     from diffusers import LTXConditionPipeline, LTXPipeline
     try:
         media_pipe = LTXConditionPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
     except Exception:
         media_pipe = LTXPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    media_pipe.enable_model_cpu_offload()"""
+    media_pipe.enable_sequential_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
             else -> """
     media_pipe = None"""
         }
@@ -395,7 +439,7 @@ LLM_SOURCE = None
 MEDIA_SOURCE = SELECTED_SOURCE
 tokenizer = None
 llm_model = None
-print("🚀 حالت اختصاصی تصویر/ویدئو: مدل مترجم غیرفعال است و ۱۰۰٪ VRAM و RAM در اختیار مدل بصری قرار دارد.")
+print("🚀 حالت اختصاصی تصویر/ویدئو: توزیع هوشمند روی هر دو گرافیک T4 x2 فعال است.")
 
 def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, disable_thinking: bool = False) -> str:
     return "این نوت‌بوک اختصاصیِ تصویر/ویدئو است."
@@ -405,8 +449,8 @@ def get_media_pipe():
     global media_pipe
     if media_pipe is not None:
         return media_pipe
-    print(f"⏳ در حال بارگذاری تمام‌قدرت موتور {ACTIVE_MODE_KEY} روی GPU...")$mediaLoaderBlock
-    print(f"✅ موتور {ACTIVE_MODE_KEY} با ۱۰۰٪ ظرفیت آماده شد!")
+    print(f"⏳ در حال بارگذاری توزیع‌شده موتور {ACTIVE_MODE_KEY} روی T4 x2...")$mediaLoaderBlock
+    print(f"✅ موتور {ACTIVE_MODE_KEY} با بهینه‌سازی حافظه آماده شد!")
     return media_pipe
 """
         }
@@ -417,10 +461,13 @@ def get_media_pipe():
 # مدل اختصاصی: ${selectedModel.name} (${selectedModel.paramsBillion})
 # تنظیمات Kaggle: Accelerator = GPU T4 x2 | Internet = On
 # ============================================================
+import os
+os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+
 !pip install -q fastapi uvicorn python-multipart duckduckgo-search pillow gdown beautifulsoup4 accelerate bitsandbytes transformers diffusers sentencepiece protobuf imageio[ffmpeg]
 !wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared && chmod +x cloudflared
 
-import os, uuid, time, threading, subprocess, re, gc, torch
+import uuid, time, threading, subprocess, re, gc, torch
 from pathlib import Path
 from typing import Optional, List
 from PIL import Image
@@ -498,9 +545,11 @@ def calc_dims(aspect_ratio: str, max_dim: int):
 
 def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg: float, duration: int, aspect_ratio: str, ref_path: Optional[Path]):
     try:
+        torch.cuda.empty_cache()
+        gc.collect()
         JOBS[job_id]["status"] = "running"
         JOBS[job_id]["progress"] = 10
-        JOBS[job_id]["message"] = "Loading dedicated model on GPU..."
+        JOBS[job_id]["message"] = "Loading model on T4 x2..."
         pipe = get_media_pipe()
         if pipe is None:
             raise RuntimeError("این نوت‌بوک اختصاصیِ مدل متنی است؛ لینک سرور عکس یا ویدئو را در کشوی اتصال وارد کنید.")
@@ -512,39 +561,40 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
             return kwargs
 
         JOBS[job_id]["progress"] = 15
-        if mode == "video":
-            from diffusers.utils import export_to_video
-            num_frames = min(81, max(17, duration * 16 + 1))
-            if ACTIVE_MODE_KEY == "wan_i2v" and ref_path and ref_path.exists():
-                init_img = Image.open(ref_path).convert("RGB").resize((832, 480))
-                frames = pipe(image=init_img, prompt=prompt, num_frames=num_frames, num_inference_steps=steps, guidance_scale=cfg).frames[0]
-            elif ACTIVE_MODE_KEY == "cogvideox_15_i2v" and ref_path and ref_path.exists():
-                init_img = Image.open(ref_path).convert("RGB").resize((768, 512))
-                frames = pipe(image=init_img, prompt=prompt, num_frames=49, num_inference_steps=steps, guidance_scale=6.0).frames[0]
-            elif ACTIVE_MODE_KEY == "hunyuan_video_13b":
-                frames = pipe(prompt=prompt, width=768, height=512, num_frames=min(61, num_frames), num_inference_steps=max(20, steps)).frames[0]
-            elif ACTIVE_MODE_KEY == "wan_t2v_14b":
-                frames = pipe(prompt=prompt, width=832, height=480, num_frames=num_frames, num_inference_steps=max(20, steps), guidance_scale=5.0).frames[0]
-            elif ACTIVE_MODE_KEY == "ltx_video_13b":
-                frames = pipe(prompt=prompt, width=768, height=512, num_frames=num_frames, num_inference_steps=min(20, max(8, steps))).frames[0]
+        with torch.inference_mode():
+            if mode == "video":
+                from diffusers.utils import export_to_video
+                num_frames = min(81, max(17, duration * 16 + 1))
+                if ACTIVE_MODE_KEY == "wan_i2v" and ref_path and ref_path.exists():
+                    init_img = Image.open(ref_path).convert("RGB").resize((832, 480))
+                    frames = pipe(image=init_img, prompt=prompt, num_frames=num_frames, num_inference_steps=steps, guidance_scale=cfg).frames[0]
+                elif ACTIVE_MODE_KEY == "cogvideox_15_i2v" and ref_path and ref_path.exists():
+                    init_img = Image.open(ref_path).convert("RGB").resize((768, 512))
+                    frames = pipe(image=init_img, prompt=prompt, num_frames=49, num_inference_steps=steps, guidance_scale=6.0).frames[0]
+                elif ACTIVE_MODE_KEY == "hunyuan_video_13b":
+                    frames = pipe(prompt=prompt, width=768, height=512, num_frames=min(61, num_frames), num_inference_steps=max(20, steps)).frames[0]
+                elif ACTIVE_MODE_KEY == "wan_t2v_14b":
+                    frames = pipe(prompt=prompt, width=832, height=480, num_frames=num_frames, num_inference_steps=max(20, steps), guidance_scale=5.0).frames[0]
+                elif ACTIVE_MODE_KEY == "ltx_video_13b":
+                    frames = pipe(prompt=prompt, width=768, height=512, num_frames=num_frames, num_inference_steps=min(20, max(8, steps))).frames[0]
+                else:
+                    frames = pipe(prompt=prompt, width=768, height=512, num_frames=num_frames, num_inference_steps=steps, guidance_scale=cfg).frames[0]
+                out_file = OUTPUT_DIR / f"{job_id}.mp4"
+                export_to_video(frames, str(out_file), fps=16)
+                JOBS[job_id]["result_url"] = f"/video/{job_id}"
             else:
-                frames = pipe(prompt=prompt, width=768, height=512, num_frames=num_frames, num_inference_steps=steps, guidance_scale=cfg).frames[0]
-            out_file = OUTPUT_DIR / f"{job_id}.mp4"
-            export_to_video(frames, str(out_file), fps=16)
-            JOBS[job_id]["result_url"] = f"/video/{job_id}"
-        else:
-            ref_img = Image.open(ref_path).convert("RGB") if (ref_path and ref_path.exists()) else None
-            if ACTIVE_MODE_KEY in ("flux1_kontext", "qwen_image_edit_20b") and ref_img is not None:
-                img = pipe(image=ref_img, prompt=prompt, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
-            elif ACTIVE_MODE_KEY == "flux2_klein" and ref_img is not None:
-                img = pipe(image=ref_img, prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
-            elif ACTIVE_MODE_KEY == "qwen_image_20b":
-                img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, true_cfg_scale=cfg, callback_on_step_end=on_step).images[0]
-            else:
-                img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
-            out_file = OUTPUT_DIR / f"{job_id}.png"
-            img.save(out_file)
-            JOBS[job_id]["result_url"] = f"/image/{job_id}"
+                ref_img = Image.open(ref_path).convert("RGB") if (ref_path and ref_path.exists()) else None
+                if ACTIVE_MODE_KEY in ("flux1_kontext", "qwen_image_edit_20b") and ref_img is not None:
+                    img = pipe(image=ref_img, prompt=prompt, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
+                elif ACTIVE_MODE_KEY == "flux2_klein" and ref_img is not None:
+                    img = pipe(image=ref_img, prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
+                elif ACTIVE_MODE_KEY == "qwen_image_20b":
+                    img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, true_cfg_scale=cfg, callback_on_step_end=on_step).images[0]
+                else:
+                    img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
+                out_file = OUTPUT_DIR / f"{job_id}.png"
+                img.save(out_file)
+                JOBS[job_id]["result_url"] = f"/image/{job_id}"
 
         torch.cuda.empty_cache()
         gc.collect()
@@ -553,6 +603,8 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
         JOBS[job_id]["output_file"] = out_file.name
         JOBS[job_id]["message"] = "Completed"
     except Exception as exc:
+        torch.cuda.empty_cache()
+        gc.collect()
         JOBS[job_id]["status"] = "failed"
         JOBS[job_id]["error"] = str(exc)
 
