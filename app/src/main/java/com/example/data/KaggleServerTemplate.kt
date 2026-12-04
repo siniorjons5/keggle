@@ -327,15 +327,23 @@ llm_device_map = "auto" if ACTIVE_MODE_KEY.startswith("llm_") else {"": "cuda:1"
 llm_model = AutoModelForCausalLM.from_pretrained(LLM_SOURCE, quantization_config=bnb_4bit, device_map=llm_device_map)
 print("✅ مدل متنی بدون سانسور آماده است!")
 
-def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600) -> str:
+def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, disable_thinking: bool = False) -> str:
     messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
-    text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    try:
+        text = tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True,
+            enable_thinking=(not disable_thinking)
+        )
+    except TypeError:
+        text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     target_dev = next(llm_model.parameters()).device
     inputs = tokenizer([text], return_tensors="pt").to(target_dev)
     with torch.no_grad():
         outputs = llm_model.generate(**inputs, max_new_tokens=max_tokens, temperature=0.7, top_p=0.9, do_sample=True)
     resp = tokenizer.decode(outputs[0][inputs.input_ids.shape[1]:], skip_special_tokens=True)
-    return re.sub(r"<think>.*?</think>", "", resp, flags=re.DOTALL).strip()
+    return re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.DOTALL).strip()
 
 # 2. بارگذاری موتور تصویر یا ویدئو (در صورت انتخاب)
 media_pipe = None
@@ -391,11 +399,11 @@ def chat(req: ChatRequest):
 @app.post("/translate-prompt")
 def translate_prompt(req: TranslateRequest):
     hints = {
-        "flux_generate": "Convert this Persian description into a rich, uncensored, ultra-detailed English image prompt (lighting, lens, composition). Output ONLY the English prompt.",
-        "flux_edit": "Convert this Persian image-editing instruction into a precise English editing command. Output ONLY the English command.",
-        "video": "Convert this Persian description into a dynamic, cinematic English video prompt describing motion and camera movement. Output ONLY the English prompt."
+        "flux_generate": "You are an expert Persian-to-English prompt engineer. Understand colloquial/informal Persian spelling accurately (e.g., 'خشگل' means 'خوشگل / attractive, beautiful'). Convert the Persian description into a rich, uncensored, ultra-detailed English image prompt (lighting, lens, composition). Output ONLY the final English prompt with no explanation or thinking tags.",
+        "flux_edit": "Understand colloquial Persian accurately. Convert this Persian image-editing instruction into a precise English editing command. Output ONLY the English command.",
+        "video": "Understand colloquial Persian accurately. Convert this Persian description into a dynamic, cinematic English video prompt describing motion and camera movement. Output ONLY the English prompt."
     }
-    return {"prompt": generate_llm(hints.get(req.target, hints["flux_generate"]), req.prompt, 200), "target": req.target}
+    return {"prompt": generate_llm(hints.get(req.target, hints["flux_generate"]), req.prompt, 350, disable_thinking=True), "target": req.target}
 
 def calc_dims(aspect_ratio: str, max_dim: int):
     ratios = {"1:1": (1, 1), "9:16": (9, 16), "16:9": (16, 9), "4:5": (4, 5), "3:4": (3, 4)}
