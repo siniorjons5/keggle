@@ -237,13 +237,10 @@ object KaggleServerTemplate {
                 """
 HELPER_LLM_DIR = CACHE_DIR + "/$helperLlmSubfolder"
 if not os.path.exists(HELPER_LLM_DIR):
-    print("🔍 در حال دریافت مترجم پرامپت سریع (Qwen3-8B) از Google Drive...")
-    for item in folder_items:
-        clean_path = item.path.strip("/")
-        if clean_path.split("/")[0] == "$helperLlmSubfolder":
-            target_file = os.path.join(CACHE_DIR, clean_path)
-            os.makedirs(os.path.dirname(target_file), exist_ok=True)
-            gdown.download(id=item.id, output=target_file, quiet=True)
+    helper_id = find_child_folder_id("$cleanDriveId", "$helperLlmSubfolder")
+    if helper_id:
+        print("📥 در حال دریافت مترجم پرامپت سریع (Qwen3-8B) از Google Drive...")
+        gdown.download_folder(id=helper_id, output=HELPER_LLM_DIR, quiet=True, use_cookies=False)
 LLM_SOURCE = HELPER_LLM_DIR if os.path.exists(HELPER_LLM_DIR) else "$llmRepo"
 """
             } else {
@@ -253,26 +250,34 @@ LLM_SOURCE = LOCAL_MODEL_DIR
             }
 
             """
-import gdown
+import gdown, requests
+from bs4 import BeautifulSoup
+
 CACHE_DIR = "/tmp/models_cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
 LOCAL_MODEL_DIR = CACHE_DIR + "/$expectedSubfolder"
 
-print("🔍 در حال بررسی فهرست پوشه‌های Google Drive...")
-folder_items = gdown.download_folder(id="$cleanDriveId", skip_download=True, quiet=True)
+def find_child_folder_id(parent_id: str, target_name: str):
+    url = f"https://drive.google.com/drive/folders/{parent_id}"
+    resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+    soup = BeautifulSoup(resp.text, "html.parser")
+    for el in soup.find_all(attrs={"data-id": True}):
+        if target_name in el.get_text(" ", strip=True):
+            return el["data-id"]
+    m = re.search(r'"([a-zA-Z0-9_-]{25,})"[^\{\}]*?"' + re.escape(target_name) + r'"', resp.text)
+    if m:
+        return m.group(1)
+    m2 = re.search(r'"' + re.escape(target_name) + r'"[^\{\}]*?"([a-zA-Z0-9_-]{25,})"', resp.text)
+    return m2.group(1) if m2 else None
 
 if not os.path.exists(LOCAL_MODEL_DIR):
-    print("📥 در حال دانلود اختصاصی پوشه '$expectedSubfolder' به /tmp...")
-    found_any = False
-    for item in folder_items:
-        clean_path = item.path.strip("/")
-        if clean_path.split("/")[0] == "$expectedSubfolder":
-            target_file = os.path.join(CACHE_DIR, clean_path)
-            os.makedirs(os.path.dirname(target_file), exist_ok=True)
-            gdown.download(id=item.id, output=target_file, quiet=False)
-            found_any = True
-    if not found_any:
+    print("🔍 در حال یافتن آیدی اختصاصی پوشه '$expectedSubfolder' در Google Drive...")
+    target_folder_id = find_child_folder_id("$cleanDriveId", "$expectedSubfolder")
+    if not target_folder_id:
         raise RuntimeError("پوشه '$expectedSubfolder' در این مسیر گوگل درایو پیدا نشد! مطمئن شوید آیدی پوشه اصلی Models_Cache را وارد کرده‌اید.")
+    print(f"📥 در حال دانلود مستقیم مدل به /tmp (ID: {target_folder_id})...")
+    gdown.download_folder(id=target_folder_id, output=LOCAL_MODEL_DIR, quiet=False, use_cookies=False)
+
 SELECTED_SOURCE = LOCAL_MODEL_DIR
 $helperDownloadBlock"""
         } else {
@@ -295,7 +300,7 @@ $fallbackLlm"""
 # مدل فعال: ${selectedModel.name} (${selectedModel.paramsBillion})
 # تنظیمات Kaggle: Accelerator = GPU T4 x2 | Internet = On
 # ============================================================
-!pip install -q fastapi uvicorn python-multipart duckduckgo-search pillow gdown accelerate bitsandbytes transformers diffusers sentencepiece protobuf imageio[ffmpeg]
+!pip install -q fastapi uvicorn python-multipart duckduckgo-search pillow gdown beautifulsoup4 accelerate bitsandbytes transformers diffusers sentencepiece protobuf imageio[ffmpeg]
 !wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared && chmod +x cloudflared
 
 import os, uuid, time, threading, subprocess, re, gc, torch
