@@ -4,7 +4,8 @@ enum class StudioTab {
     HOME,
     CHAT,
     IMAGE,
-    VIDEO
+    VIDEO,
+    NOTEBOOKS
 }
 
 enum class ConnectionStatus {
