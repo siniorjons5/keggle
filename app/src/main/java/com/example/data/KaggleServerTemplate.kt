@@ -22,78 +22,18 @@ data class AiModelSpec(
 object KaggleServerTemplate {
 
     val ALL_MODELS: List<AiModelSpec> = listOf(
-        // ==================== بخش ۱: کار با متن ====================
+        // ==================== بخش ۱: کار با متن و پرامپت (سرور شماره ۱) ====================
         AiModelSpec(
-            id = "qwen3_8b",
-            name = "Qwen3-8B Abliterated (سریع و مقیم)",
-            repoId = "huihui-ai/Huihui-Qwen3-8B-abliterated-v2",
-            category = GeneratorCategory.TEXT,
-            paramsBillion = "۸ میلیاردی (8B)",
-            sizeInfo = "حجم ~۸.۵ گیگ | مصرف ۵.۵ گیگ VRAM",
-            bestFor = "مترجم پرامپت فارسی به انگلیسی + چت سریع و جستجوی وب",
-            strengths = "بدون سانسور، فوق‌سریع (~۵۰ توکن/ثانیه)، جا شدن روی یک گرافیک T4 با فضای آزاد زیاد",
-            usageNotes = "بهترین گزینه برای شروع سریع؛ در کمتر از ۴۰ ثانیه آماده می‌شود و بدون هیچ محدودیتی پرامپت‌های فارسی را به انگلیسی سینمایی تبدیل می‌کند.",
-            pipelineKey = "llm_8b"
-        ),
-        AiModelSpec(
-            id = "mistral_nemo_heretic_12b",
-            name = "Mistral-Nemo 12B Heretic Uncensored (نویسنده و متفکر)",
-            repoId = "DavidAU/Mistral-Nemo-2407-12B-Thinking-Claude-Gemini-GPT5.2-Uncensored-HERETIC",
-            category = GeneratorCategory.TEXT,
-            paramsBillion = "۱۲.۲ میلیاردی (12B)",
-            sizeInfo = "حجم ~۲۴.۵ گیگ | مصرف ۸ گیگ VRAM (حالت 4-bit)",
-            bestFor = "داستان‌پردازی بی‌پرده، پرامپت‌نویسی سینمایی و استدلال سریع",
-            strengths = "سانسورزدایی شده با روش Heretic، آموزش‌دیده با داده‌های Claude/Gemini/GPT-5.2، تفکر کوتاه و دقیق",
-            usageNotes = "قبل از پاسخ یک بلوک کوتاه تفکر تولید می‌کند که باعث افزایش چشمگیر جزئیات و دقت پرامپت‌ها می‌شود. روی یک T4 به راحتی در کنار مدل‌های عکس اجرا می‌شود.",
-            pipelineKey = "llm_heretic_12b"
-        ),
-        AiModelSpec(
-            id = "gemma4_12b",
-            name = "Gemma-4 12B Abliterated (متعادل و خوش‌فکر)",
-            repoId = "huihui-ai/Huihui-gemma-4-12B-it-abliterated",
-            category = GeneratorCategory.TEXT,
-            paramsBillion = "۱۲ میلیاردی (12B)",
-            sizeInfo = "حجم ~۲۴ گیگ | مصرف ۸.۵ گیگ VRAM (حالت 4-bit)",
-            bestFor = "نگارش روان فارسی، خلاصه‌سازی و پرامپت‌نویسی دقیق",
-            strengths = "نسل جدید خانواده Gemma بدون سانسور با سرعت بالا و درک خوب زبان فارسی",
-            usageNotes = "گزینه‌ای متعادل بین سرعت مدل ۸ میلیاردی و هوش مدل‌های ۲۷ میلیاردی؛ با سرعت بالا روی T4 اجرا می‌شود.",
-            pipelineKey = "llm_gemma_12b"
-        ),
-        AiModelSpec(
-            id = "gpt_oss_20b",
-            name = "OpenAI GPT-OSS 20B (استدلال و تحلیل)",
-            repoId = "openai/gpt-oss-20b",
-            category = GeneratorCategory.TEXT,
-            paramsBillion = "۲۰ میلیاردی (20B)",
-            sizeInfo = "حجم ~۴۱ گیگ | مصرف ۱۳.۵ گیگ VRAM (حالت 4-bit)",
-            bestFor = "تحلیل‌های منطقی، کدنویسی و پاسخ‌گویی ساختارمند",
-            strengths = "مدل متن‌باز ۲۰ میلیاردی با دقت بالا در دستورپذیری و استدلال گام‌به‌گام",
-            usageNotes = "به صورت خودکار روی دو گرافیک T4 توزیع می‌شود تا بدون فشار به حافظه با سرعت مناسب پاسخ دهد.",
-            pipelineKey = "llm_gpt_oss_20b"
-        ),
-        AiModelSpec(
-            id = "qwen38_27b",
-            name = "Qwen3.8-27B Abliterated (غول ۲۷ میلیاردی)",
-            repoId = "huihui-ai/Huihui-Qwen3.8-27B-abliterated",
+            id = "qwen35_27b",
+            name = "Qwen3.5-27B Abliterated (نسخه اصلی بدون سانسور)",
+            repoId = "huihui-ai/Huihui-Qwen3.5-27B-abliterated",
             category = GeneratorCategory.TEXT,
             paramsBillion = "۲۷ میلیاردی (27B)",
             sizeInfo = "حجم ~۵۵ گیگ | مصرف ۱۷ گیگ VRAM (حالت 4-bit)",
-            bestFor = "درک عمیق فارسی، نویسندگی خلاقانه و پرامپت‌نویسی حرفه‌ای",
-            strengths = "درک بالای کنایه و جزئیات فارسی، کاملاً بدون سانسور، استفاده بهینه از هر دو گرافیک T4 x2",
-            usageNotes = "به دلیل حجم ۲۷ میلیاردی، بارگذاری اولیه آن حدود ۲ تا ۳ دقیقه زمان می‌برد اما کیفیت پاسخ‌دهی و درک فارسی آن در سطح مدل‌های تجاری بزرگ است.",
-            pipelineKey = "llm_27b"
-        ),
-        AiModelSpec(
-            id = "gemma4_26b",
-            name = "Gemma-4 26B-A4B MoE Abliterated",
-            repoId = "huihui-ai/Huihui-gemma-4-26B-A4B-it-abliterated",
-            category = GeneratorCategory.TEXT,
-            paramsBillion = "۲۶ میلیاردی MoE (۴B فعال)",
-            sizeInfo = "حجم ~۵۱ گیگ | مصرف ۱۶ گیگ VRAM (حالت 4-bit)",
-            bestFor = "چت طولانی، تحلیل وب و پاسخ‌گویی فوق‌سریع",
-            strengths = "معماری ترکیبی (MoE) با سرعت بسیار بالا (~۳۵ توکن/ثانیه) و حافظه متنی ۲۵۶K",
-            usageNotes = "هوش یک مدل ۲۶ میلیاردی را با سرعت یک مدل کوچک ارائه می‌دهد؛ برای چت‌های طولانی و ترکیب با جستجوی وب عالی است.",
-            pipelineKey = "llm_gemma"
+            bestFor = "پرامپت‌نویسی سینمایی فوق‌حرفه‌ای، درک عمیق فارسی و نگارش آزاد",
+            strengths = "نسل جدید Qwen 3.5 بدون سانسور، استفاده کامل از هر دو گرافیک T4 x2 برای حداکثر هوش",
+            usageNotes = "بهترین گزینه برای سرور متن جهت تبدیل پرامپت‌های فارسی به انگلیسی سینمایی برای Qwen-Image و Wan 2.1.",
+            pipelineKey = "llm_qwen35_27b"
         ),
         AiModelSpec(
             id = "qwen_claude_27b",
@@ -104,72 +44,144 @@ object KaggleServerTemplate {
             sizeInfo = "حجم ~۵۵ گیگ | مصرف ۱۷ گیگ VRAM (حالت 4-bit)",
             bestFor = "استدلال پیچیده، برنامه‌نویسی و تحلیل دقیق",
             strengths = "تقطیرشده از استدلال Claude 4.6 Opus، دقت بسیار بالا در منطق و کدنویسی",
-            usageNotes = "مناسب زمانی که علاوه بر پرامپت‌نویسی، نیاز به تحلیل‌های دقیق و استدلال مرحله‌به‌مرحله در بخش چت دارید.",
+            usageNotes = "مناسب برای کارهای تحلیلی، پژوهشی و کدنویسی.",
             pipelineKey = "llm_reasoning"
         ),
-
-        // ==================== بخش ۲: کار با عکس ====================
         AiModelSpec(
-            id = "flux2_klein",
-            name = "FLUX.2 [klein] 4B (تولید + ویرایش سریع)",
-            repoId = "black-forest-labs/FLUX.2-klein-4B",
-            category = GeneratorCategory.IMAGE,
-            paramsBillion = "۴ میلیاردی نسل جدید (4B)",
-            sizeInfo = "حجم ~۲۳ گیگ | مصرف ۱۳ گیگ VRAM",
-            bestFor = "تولید عکس فوق‌سریع + ویرایش عکس با دستور متنی",
-            strengths = "رندر در ۱۵ تا ۲۵ ثانیه (فقط ۴ تا ۸ مرحله)، پشتیبانی هم‌زمان از ساخت و ویرایش تصویر",
-            usageNotes = "در بخش استودیو عکس، تعداد مراحل (Steps) را روی ۴ تا ۸ و CFG را روی ۱.۰ تا ۲.۵ تنظیم کنید تا در کمتر از ۲۰ ثانیه خروجی بگیرید.",
-            pipelineKey = "flux2_klein"
+            id = "qwen3_8b",
+            name = "Qwen3-8B Abliterated (سریع)",
+            repoId = "huihui-ai/Huihui-Qwen3-8B-abliterated-v2",
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۸ میلیاردی (8B)",
+            sizeInfo = "حجم ~۸.۵ گیگ | مصرف ۵.۵ گیگ VRAM",
+            bestFor = "مترجم پرامپت فوق‌سریع + چت و جستجوی وب",
+            strengths = "بدون سانسور، بسیار سریع (~۵۰ توکن/ثانیه)، بارگذاری در کمتر از ۴۰ ثانیه",
+            usageNotes = "مناسب زمانی که می‌خواهید سرور متن در چند ثانیه آماده شود.",
+            pipelineKey = "llm_8b"
         ),
         AiModelSpec(
-            id = "z_image_turbo",
-            name = "Z-Image-Turbo 6B (واقع‌گرایانه سریع)",
-            repoId = "Tongyi-MAI/Z-Image-Turbo",
+            id = "mistral_nemo_heretic_12b",
+            name = "Mistral-Nemo 12B Heretic Uncensored",
+            repoId = "DavidAU/Mistral-Nemo-2407-12B-Thinking-Claude-Gemini-GPT5.2-Uncensored-HERETIC",
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۱۲.۲ میلیاردی (12B)",
+            sizeInfo = "حجم ~۲۴.۵ گیگ | مصرف ۸ گیگ VRAM (حالت 4-bit)",
+            bestFor = "داستان‌پردازی بی‌پرده، پرامپت‌نویسی سینمایی و استدلال سریع",
+            strengths = "سانسورزدایی شده با روش Heretic، آموزش‌دیده با داده‌های Claude/Gemini/GPT-5.2",
+            usageNotes = "بسیار سریع و خوش‌فکر در توصیف صحنه‌های تصویری.",
+            pipelineKey = "llm_heretic_12b"
+        ),
+        AiModelSpec(
+            id = "gemma4_26b",
+            name = "Gemma-4 26B-A4B MoE Abliterated",
+            repoId = "huihui-ai/Huihui-gemma-4-26B-A4B-it-abliterated",
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۲۶ میلیاردی MoE (۴B فعال)",
+            sizeInfo = "حجم ~۵۱ گیگ | مصرف ۱۶ گیگ VRAM (حالت 4-bit)",
+            bestFor = "چت طولانی، تحلیل وب و پاسخ‌گویی فوق‌سریع",
+            strengths = "معماری ترکیبی (MoE) با سرعت بالا (~۳۵ توکن/ثانیه) و حافظه متنی ۲۵۶K",
+            usageNotes = "هوش یک مدل ۲۶ میلیاردی را با سرعت بالا ارائه می‌دهد.",
+            pipelineKey = "llm_gemma"
+        ),
+        AiModelSpec(
+            id = "gpt_oss_20b",
+            name = "OpenAI GPT-OSS 20B (استدلال و تحلیل)",
+            repoId = "openai/gpt-oss-20b",
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۲۰ میلیاردی (20B)",
+            sizeInfo = "حجم ~۴۱ گیگ | مصرف ۱۳.۵ گیگ VRAM (حالت 4-bit)",
+            bestFor = "تحلیل‌های منطقی، کدنویسی و پاسخ‌گویی ساختارمند",
+            strengths = "مدل متن‌باز ۲۰ میلیاردی با دقت بالا در دستورپذیری و استدلال گام‌به‌گام",
+            usageNotes = "به صورت خودکار روی دو گرافیک T4 توزیع می‌شود.",
+            pipelineKey = "llm_gpt_oss_20b"
+        ),
+
+        // ==================== بخش ۲: کار با عکس (سرور شماره ۲ - ۱۰۰٪ GPU اختصاصی) ====================
+        AiModelSpec(
+            id = "qwen_image_20b",
+            name = "Qwen-Image 20B (غول کیفیت تصویر)",
+            repoId = "ovedrive/qwen-image-4bit",
             category = GeneratorCategory.IMAGE,
-            paramsBillion = "۶ میلیاردی (6B)",
-            sizeInfo = "حجم ~۳۲ گیگ | مصرف ۱۵ گیگ VRAM",
-            bestFor = "پرتره‌های فوق‌واقع‌گرایانه و صحنه‌های سینمایی سریع",
-            strengths = "کیفیت بافت پوست و نورپردازی بی‌نظیر در فقط ۸ مرحله (حدود ۲۵ ثانیه)",
-            usageNotes = "برای بهترین نتیجه، تعداد مراحل (Steps) را روی ۸ یا ۹ بگذارید و از پرامپت‌های انگلیسی توصیفی استفاده کنید.",
-            pipelineKey = "z_image_turbo"
+            paramsBillion = "۲۰ میلیاردی پرچم‌دار (20B)",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۶ گیگ VRAM (حالت 4-bit)",
+            bestFor = "بالاترین کیفیت پرتره، نورپردازی سینمایی و نوشتن متن روی تصویر",
+            strengths = "استفاده کامل از هر دو گرافیک T4 بدون لود کردن مترجم، جزئیات خیره‌کننده چهره و بافت",
+            usageNotes = "Steps: 25-30 و CFG: 4.0. پرامپت انگلیسی را از سرور متن بگیرید و بسازید.",
+            pipelineKey = "qwen_image_20b"
+        ),
+        AiModelSpec(
+            id = "flux1_dev_full",
+            name = "FLUX.1 [dev] 12B (نسخه کامل مرجع)",
+            repoId = "diffusers/FLUX.1-dev-bnb-4bit",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "۱۲ میلیاردی مرجع (12B)",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۴ گیگ VRAM",
+            bestFor = "عکس‌های فوق‌واقع‌گرایانه، بافت طبیعی پوست و کنترل دقیق روی جزئیات",
+            strengths = "نسخه اصلی و غیرفشرده FLUX.1-dev با تمام قدرت هر دو کارت T4",
+            usageNotes = "تعداد مراحل (Steps) ۲۰ تا ۲۸ و CFG روی ۳.۵ عالی جواب می‌دهد.",
+            pipelineKey = "flux1_dev_full"
+        ),
+        AiModelSpec(
+            id = "qwen_image_edit_20b",
+            name = "Qwen-Image-Edit 20B (ویرایش پرقدرت)",
+            repoId = "ovedrive/qwen-image-edit-4bit",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "۲۰ میلیاردی تخصصی ویرایش (20B)",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۶ گیگ VRAM",
+            bestFor = "ویرایش حرفه‌ای عکس، تغییر لباس، نور و پس‌زمینه با حفظ کامل چهره",
+            strengths = "دقیق‌ترین موتور ویرایش تصویر متن‌باز با استفاده کامل از حافظه هر دو T4",
+            usageNotes = "در استودیو عکس وارد تب «ویرایش» شوید، عکس مرجع را بدهید و دستور تغییر را بزنید.",
+            pipelineKey = "qwen_image_edit_20b"
         ),
         AiModelSpec(
             id = "flux1_kontext",
-            name = "FLUX.1 Kontext 4-bit (ویرایش هوشمند)",
+            name = "FLUX.1 Kontext 12B (ویرایش هوشمند)",
             repoId = "eramth/flux-kontext-4bit",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۱۲ میلیاردی تخصصی ویرایش (12B)",
-            sizeInfo = "حجم ~۱۳.۵ گیگ | مصرف ۱۶ گیگ VRAM",
-            bestFor = "تغییر لباس، پس‌زمینه، ژست و نور بدون تغییر چهره اصلی",
-            strengths = "حفظ کامل هویت سوژه بدون نیاز به ماسک و قلم‌مو (Inpainting)",
-            usageNotes = "در صفحه استودیو عکس وارد تب «ویرایش» شوید، عکس مرجع را آپلود کنید و دستور تغییر را بنویسید (Steps: 20, CFG: 2.5).",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۳.۵ گیگ VRAM",
+            bestFor = "تغییر ژست، استایل و محیط بدون نیاز به ماسک",
+            strengths = "سرعت بالا و حفظ هویت سوژه با تمام منابع آزاد گرافیک",
+            usageNotes = "در تب «ویرایش» عکس مرجع را آپلود کنید و دستور بدهید (Steps: 20, CFG: 2.5).",
             pipelineKey = "flux1_kontext"
         ),
-
-        // ==================== بخش ۳: تولید ویدئو ====================
         AiModelSpec(
-            id = "ltx_video",
-            name = "Lightricks LTX-Video (فوق‌سریع)",
-            repoId = "Lightricks/LTX-Video",
-            category = GeneratorCategory.VIDEO,
-            paramsBillion = "۲ میلیاردی بهینه (2B)",
-            sizeInfo = "حجم ~۱۱ گیگ | مصرف ۱۴ گیگ VRAM",
-            bestFor = "ساخت سریع کلیپ‌های کوتاه از روی متن یا عکس",
-            strengths = "سریع‌ترین موتور ویدئویی روی کارت‌های T4 (رندر در حدود ۱ دقیقه)",
-            usageNotes = "بهترین گزینه برای تست سریع ایده‌های ویدئویی؛ حرکت دوربین و سوژه را در پرامپت واضح توصیف کنید.",
-            pipelineKey = "ltx_video"
+            id = "z_image_turbo",
+            name = "Z-Image-Turbo 6B (سریع و واقع‌گرایانه)",
+            repoId = "Tongyi-MAI/Z-Image-Turbo",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "۶ میلیاردی (6B)",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۵ گیگ VRAM",
+            bestFor = "تولید سریع پرتره‌های سینمایی در فقط ۸ مرحله",
+            strengths = "رندر بسیار سریع در حدود ۲۰ ثانیه بدون اشغال رم",
+            usageNotes = "Steps را روی ۸ یا ۹ بگذارید.",
+            pipelineKey = "z_image_turbo"
         ),
         AiModelSpec(
-            id = "wan_t2v",
-            name = "Wan 2.1 T2V 1.3B (متن به ویدئو روان)",
-            repoId = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
+            id = "flux2_klein",
+            name = "FLUX.2 [klein] 4B (فوق‌سریع)",
+            repoId = "black-forest-labs/FLUX.2-klein-4B",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "۴ میلیاردی نسل جدید (4B)",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۳ گیگ VRAM",
+            bestFor = "تولید و ویرایش زیر ۲۰ ثانیه با تمام رم آزاد",
+            strengths = "رندر آنی در ۴ تا ۸ مرحله بدون هیچ فشار به حافظه",
+            usageNotes = "Steps را روی ۴ تا ۸ و CFG را روی ۱.۰ تا ۲.۵ تنظیم کنید.",
+            pipelineKey = "flux2_klein"
+        ),
+
+        // ==================== بخش ۳: تولید ویدئو (سرور شماره ۳ - ۱۰۰٪ GPU اختصاصی) ====================
+        AiModelSpec(
+            id = "wan_t2v_14b",
+            name = "Wan 2.1 T2V 14B (غول متن به ویدئو)",
+            repoId = "Wan-AI/Wan2.1-T2V-14B-Diffusers",
             category = GeneratorCategory.VIDEO,
-            paramsBillion = "۱.۳ میلیاردی (1.3B)",
-            sizeInfo = "حجم ~۲۸ گیگ | مصرف ۱۲ گیگ VRAM",
-            bestFor = "تبدیل متن به ویدئو با فیزیک حرکت طبیعی و سبک",
-            strengths = "مصرف رم بسیار پایین، بدون کرش روی T4 و حرکت‌های نرم و پیوسته",
-            usageNotes = "مدت زمان ۳ تا ۵ ثانیه را انتخاب کنید تا ویدئو در حدود ۱.۵ تا ۲ دقیقه با کیفیت پایدار آماده شود.",
-            pipelineKey = "wan_t2v"
+            paramsBillion = "۱۴ میلیاردی پرچم‌دار (14B)",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | بهینه‌سازی 4-bit روی ۳۰ گیگ RAM",
+            bestFor = "ساخت سینمایی‌ترین ویدئوها از روی متن با فیزیک حرکت طبیعی",
+            strengths = "۱۰ برابر قوی‌تر از نسخه ۱.۳B؛ جزئیات فوق‌العاده، نورپردازی واقعی و حرکت روان",
+            usageNotes = "مخصوص سرور ویدئوی اختصاصی؛ در تب «متن به ویدئو» پرامپت انگلیسی را وارد کنید.",
+            pipelineKey = "wan_t2v_14b"
         ),
         AiModelSpec(
             id = "wan_i2v",
@@ -177,45 +189,102 @@ object KaggleServerTemplate {
             repoId = "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۱۴ میلیاردی سینمایی (14B)",
-            sizeInfo = "حجم ~۹۰ گیگ | مصرف ۱۲ گیگ VRAM (بهینه‌سازی 4-bit)",
-            bestFor = "متحرک‌سازی عکس‌های پرتره و صحنه‌های ساخته شده با FLUX",
-            strengths = "بالاترین کیفیت حفظ چهره و جزئیات تصویر اولیه با کوانتیزاسیون هوشمند 4-bit بدون پر شدن RAM",
-            usageNotes = "در صفحه استودیو ویدئو وارد تب «عکس به ویدئو» شوید و فریم شروع را انتخاب کنید. رندر حدود ۳.۵ تا ۵ دقیقه زمان می‌برد.",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | ۳۰ گیگ RAM آزاد",
+            bestFor = "متحرک‌سازی عکس‌های ساخته‌شده با Qwen-Image و FLUX",
+            strengths = "حفظ دقیق چهره و جزئیات تصویر اولیه با بالاترین کیفیت حرکت",
+            usageNotes = "در تب «عکس به ویدئو» فریم شروع را انتخاب کنید و حرکت را بنویسید.",
             pipelineKey = "wan_i2v"
+        ),
+        AiModelSpec(
+            id = "hunyuan_video_13b",
+            name = "HunyuanVideo 13B (غول ویدئویی Tencent)",
+            repoId = "tencent/HunyuanVideo",
+            category = GeneratorCategory.VIDEO,
+            paramsBillion = "۱۳ میلیاردی سینمایی (13B)",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | بهینه‌سازی 4-bit",
+            bestFor = "صحنه‌های سینمایی، حرکت دوربین حرفه‌ای و کیفیت فیلم‌برداری واقعی",
+            strengths = "یکی از برترین مدل‌های متن به ویدئوی دنیا با حرکت بسیار نرم و بدون اعوجاج",
+            usageNotes = "در تب «متن به ویدئو» اجرا کنید.",
+            pipelineKey = "hunyuan_video_13b"
+        ),
+        AiModelSpec(
+            id = "cogvideox_15_i2v",
+            name = "CogVideoX1.5-5B I2V (عکس به ویدئو دقیق)",
+            repoId = "THUDM/CogVideoX1.5-5B-I2V",
+            category = GeneratorCategory.VIDEO,
+            paramsBillion = "۵ میلیاردی نسل ۱.۵ (5B)",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۴ گیگ VRAM",
+            bestFor = "تبدیل عکس به ویدئو با حفظ بالای جزئیات و سرعت مناسب",
+            strengths = "نسخه ارتقایافته ۱.۵ با کیفیت رنگ و حرکت بسیار پایدار",
+            usageNotes = "در تب «عکس به ویدئو» فریم شروع را انتخاب کنید.",
+            pipelineKey = "cogvideox_15_i2v"
+        ),
+        AiModelSpec(
+            id = "ltx_video_13b",
+            name = "LTX-Video 0.9.7 13B (نسخه سنگین و سریع)",
+            repoId = "Lightricks/LTX-Video-0.9.7-distilled",
+            category = GeneratorCategory.VIDEO,
+            paramsBillion = "۱۳ میلیاردی تقطیرشده (13B)",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ~۱۵ گیگ VRAM",
+            bestFor = "ساخت سریع ویدئوهای باکیفیت از متن یا عکس در مراحل کم",
+            strengths = "نسخه ۱۳ میلیاردی (بسیار قوی‌تر از نسخه ۲B قدیمی) با سرعت رندر بالا",
+            usageNotes = "پشتیبانی هم‌زمان از متن به ویدئو و عکس به ویدئو.",
+            pipelineKey = "ltx_video_13b"
+        ),
+        AiModelSpec(
+            id = "wan_t2v",
+            name = "Wan 2.1 T2V 1.3B (متن به ویدئو سبک)",
+            repoId = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
+            category = GeneratorCategory.VIDEO,
+            paramsBillion = "۱.۳ میلیاردی (1.3B)",
+            sizeInfo = "۱۰۰٪ VRAM اختصاصی | مصرف ۱۲ گیگ VRAM",
+            bestFor = "تست سریع ایده‌های متن به ویدئو",
+            strengths = "سرعت رندر بالا و پایداری کامل",
+            usageNotes = "مدت ۳ تا ۵ ثانیه را انتخاب کنید.",
+            pipelineKey = "wan_t2v"
         )
     )
 
     fun buildPythonScript(selectedModel: AiModelSpec, driveFolderId: String = ""): String {
         val cleanDriveId = driveFolderId.trim()
         val hasDrive = cleanDriveId.isNotEmpty()
-
-        val llmRepo = if (selectedModel.category == GeneratorCategory.TEXT) {
-            selectedModel.repoId
-        } else {
-            "huihui-ai/Huihui-Qwen3-8B-abliterated-v2"
-        }
+        val isTextOnly = selectedModel.category == GeneratorCategory.TEXT
 
         val mediaLoaderBlock = when (selectedModel.pipelineKey) {
+            "qwen_image_20b", "qwen_image_edit_20b" -> """
+    from diffusers import DiffusionPipeline
+    media_pipe = DiffusionPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+    media_pipe.enable_model_cpu_offload()"""
+            "flux1_dev_full" -> """
+    from diffusers import FluxPipeline
+    media_pipe = FluxPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+    media_pipe.enable_model_cpu_offload()"""
             "flux2_klein" -> """
     from diffusers import Flux2KleinPipeline
     media_pipe = Flux2KleinPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    media_pipe.enable_model_cpu_offload(gpu_id=0)"""
+    media_pipe.enable_model_cpu_offload()"""
             "z_image_turbo" -> """
     from diffusers import ZImagePipeline
     media_pipe = ZImagePipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    media_pipe.enable_model_cpu_offload(gpu_id=0)"""
+    media_pipe.enable_model_cpu_offload()"""
             "flux1_kontext" -> """
     from diffusers import FluxKontextPipeline
     media_pipe = FluxKontextPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.float16)
-    media_pipe.enable_model_cpu_offload(gpu_id=0)"""
-            "ltx_video" -> """
-    from diffusers import LTXPipeline
-    media_pipe = LTXPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    media_pipe.enable_model_cpu_offload(gpu_id=0)"""
+    media_pipe.enable_model_cpu_offload()"""
+            "wan_t2v_14b" -> """
+    from diffusers import WanPipeline
+    from diffusers.quantizers import PipelineQuantizationConfig
+    quant_config = PipelineQuantizationConfig(
+        quant_backend="bitsandbytes_4bit",
+        quant_kwargs={"load_in_4bit": True, "bnb_4bit_quant_type": "nf4", "bnb_4bit_compute_dtype": torch.float16},
+        components_to_quantize=["transformer"]
+    )
+    media_pipe = WanPipeline.from_pretrained(MEDIA_SOURCE, quantization_config=quant_config, torch_dtype=torch.float16)
+    media_pipe.enable_model_cpu_offload()"""
             "wan_t2v" -> """
     from diffusers import WanPipeline
     media_pipe = WanPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    media_pipe.enable_model_cpu_offload(gpu_id=0)"""
+    media_pipe.enable_model_cpu_offload()"""
             "wan_i2v" -> """
     from diffusers import WanImageToVideoPipeline
     from diffusers.quantizers import PipelineQuantizationConfig
@@ -225,30 +294,31 @@ object KaggleServerTemplate {
         components_to_quantize=["transformer"]
     )
     media_pipe = WanImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, quantization_config=quant_config, torch_dtype=torch.float16)
-    media_pipe.enable_model_cpu_offload(gpu_id=0)"""
+    media_pipe.enable_model_cpu_offload()"""
+            "hunyuan_video_13b" -> """
+    from diffusers import HunyuanVideoPipeline, HunyuanVideoTransformer3DModel
+    from diffusers.quantizers import BitsAndBytesConfig as DiffusersBnBConfig
+    q_cfg = DiffusersBnBConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16)
+    transformer = HunyuanVideoTransformer3DModel.from_pretrained(MEDIA_SOURCE, subfolder="transformer", quantization_config=q_cfg, torch_dtype=torch.bfloat16)
+    media_pipe = HunyuanVideoPipeline.from_pretrained(MEDIA_SOURCE, transformer=transformer, torch_dtype=torch.float16)
+    media_pipe.enable_model_cpu_offload()"""
+            "cogvideox_15_i2v" -> """
+    from diffusers import CogVideoXImageToVideoPipeline
+    media_pipe = CogVideoXImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+    media_pipe.enable_model_cpu_offload()"""
+            "ltx_video_13b" -> """
+    from diffusers import LTXConditionPipeline, LTXPipeline
+    try:
+        media_pipe = LTXConditionPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+    except Exception:
+        media_pipe = LTXPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+    media_pipe.enable_model_cpu_offload()"""
             else -> """
     media_pipe = None"""
         }
 
         val driveDownloadSnippet = if (hasDrive) {
             val expectedSubfolder = selectedModel.repoId.replace("/", "__")
-            val helperLlmSubfolder = "huihui-ai__Huihui-Qwen3-8B-abliterated-v2"
-            val helperDownloadBlock = if (selectedModel.category != GeneratorCategory.TEXT) {
-                """
-HELPER_LLM_DIR = CACHE_DIR + "/$helperLlmSubfolder"
-if not os.path.exists(HELPER_LLM_DIR):
-    helper_id = find_child_folder_id("$cleanDriveId", "$helperLlmSubfolder")
-    if helper_id:
-        print("📥 در حال دریافت مترجم پرامپت سریع (Qwen3-8B) از Google Drive...")
-        gdown.download_folder(id=helper_id, output=HELPER_LLM_DIR, quiet=True, use_cookies=False)
-LLM_SOURCE = HELPER_LLM_DIR if os.path.exists(HELPER_LLM_DIR) else "$llmRepo"
-"""
-            } else {
-                """
-LLM_SOURCE = LOCAL_MODEL_DIR
-"""
-            }
-
             """
 import gdown, requests
 from bs4 import BeautifulSoup
@@ -274,58 +344,29 @@ if not os.path.exists(LOCAL_MODEL_DIR):
     print("🔍 در حال یافتن آیدی اختصاصی پوشه '$expectedSubfolder' در Google Drive...")
     target_folder_id = find_child_folder_id("$cleanDriveId", "$expectedSubfolder")
     if not target_folder_id:
-        raise RuntimeError("پوشه '$expectedSubfolder' در این مسیر گوگل درایو پیدا نشد! مطمئن شوید آیدی پوشه اصلی Models_Cache را وارد کرده‌اید.")
+        raise RuntimeError("پوشه '$expectedSubfolder' در این مسیر گوگل درایو پیدا نشد!")
     print(f"📥 در حال دانلود مستقیم مدل به /tmp (ID: {target_folder_id})...")
     gdown.download_folder(id=target_folder_id, output=LOCAL_MODEL_DIR, quiet=False, use_cookies=False)
 
 SELECTED_SOURCE = LOCAL_MODEL_DIR
-$helperDownloadBlock"""
+"""
         } else {
-            val fallbackLlm = if (selectedModel.category == GeneratorCategory.TEXT) {
-                "LLM_SOURCE = SELECTED_SOURCE"
-            } else {
-                """LLM_SOURCE = "$llmRepo""""
-            }
             """
 SELECTED_SOURCE = "${selectedModel.repoId}"
-$fallbackLlm"""
+"""
         }
 
-        val isTextOnly = selectedModel.category == GeneratorCategory.TEXT
-        val mediaSourceLine = if (isTextOnly) "MEDIA_SOURCE = None" else "MEDIA_SOURCE = SELECTED_SOURCE"
+        val modelLoaderSection = if (isTextOnly) {
+            """
+LLM_SOURCE = SELECTED_SOURCE
+MEDIA_SOURCE = None
+media_pipe = None
 
-        return """
-# ============================================================
-# استودیو هوشمند همراه (Mobile AI Studio) - Kaggle Server
-# مدل فعال: ${selectedModel.name} (${selectedModel.paramsBillion})
-# تنظیمات Kaggle: Accelerator = GPU T4 x2 | Internet = On
-# ============================================================
-!pip install -q fastapi uvicorn python-multipart duckduckgo-search pillow gdown beautifulsoup4 accelerate bitsandbytes transformers diffusers sentencepiece protobuf imageio[ffmpeg]
-!wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared && chmod +x cloudflared
-
-import os, uuid, time, threading, subprocess, re, gc, torch
-from pathlib import Path
-from typing import Optional, List
-from PIL import Image
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
-from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
-
-ACTIVE_MODE_KEY = "${selectedModel.pipelineKey}"
-OUTPUT_DIR = Path("/kaggle/working/outputs")
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-$driveDownloadSnippet
-$mediaSourceLine
-
-# 1. بارگذاری مدل متنی بدون سانسور روی GPU
-print("⏳ در حال بارگذاری مدل متنی و مترجم پرامپت بدون سانسور...")
+print("⏳ در حال بارگذاری اختصاصی مدل متنی روی کل حافظه GPU...")
 bnb_4bit = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16, bnb_4bit_quant_type="nf4")
 tokenizer = AutoTokenizer.from_pretrained(LLM_SOURCE)
-llm_device_map = "auto" if ACTIVE_MODE_KEY.startswith("llm_") else {"": "cuda:1"}
-llm_model = AutoModelForCausalLM.from_pretrained(LLM_SOURCE, quantization_config=bnb_4bit, device_map=llm_device_map)
-print("✅ مدل متنی بدون سانسور آماده است!")
+llm_model = AutoModelForCausalLM.from_pretrained(LLM_SOURCE, quantization_config=bnb_4bit, device_map="auto")
+print("✅ مدل متنی بدون سانسور با تمام قدرت GPU آماده است!")
 
 def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, disable_thinking: bool = False) -> str:
     messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
@@ -345,17 +386,56 @@ def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, di
     resp = tokenizer.decode(outputs[0][inputs.input_ids.shape[1]:], skip_special_tokens=True)
     return re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.DOTALL).strip()
 
-# 2. بارگذاری موتور تصویر یا ویدئو (در صورت انتخاب)
+def get_media_pipe():
+    return None
+"""
+        } else {
+            """
+LLM_SOURCE = None
+MEDIA_SOURCE = SELECTED_SOURCE
+tokenizer = None
+llm_model = None
+print("🚀 حالت اختصاصی تصویر/ویدئو: مدل مترجم غیرفعال است و ۱۰۰٪ VRAM و RAM در اختیار مدل بصری قرار دارد.")
+
+def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, disable_thinking: bool = False) -> str:
+    return "این نوت‌بوک اختصاصیِ تصویر/ویدئو است."
+
 media_pipe = None
 def get_media_pipe():
     global media_pipe
-    if media_pipe is not None or MEDIA_SOURCE is None:
+    if media_pipe is not None:
         return media_pipe
-    print(f"⏳ در حال آماده‌سازی موتور {ACTIVE_MODE_KEY}...")$mediaLoaderBlock
-    print(f"✅ موتور {ACTIVE_MODE_KEY} آماده شد!")
+    print(f"⏳ در حال بارگذاری تمام‌قدرت موتور {ACTIVE_MODE_KEY} روی GPU...")$mediaLoaderBlock
+    print(f"✅ موتور {ACTIVE_MODE_KEY} با ۱۰۰٪ ظرفیت آماده شد!")
     return media_pipe
+"""
+        }
 
-# 3. راه‌اندازی سرور FastAPI منطبق با اپلیکیشن اندروید
+        return """
+# ============================================================
+# استودیو هوشمند همراه (Mobile AI Studio) - Kaggle Dedicated Server
+# مدل اختصاصی: ${selectedModel.name} (${selectedModel.paramsBillion})
+# تنظیمات Kaggle: Accelerator = GPU T4 x2 | Internet = On
+# ============================================================
+!pip install -q fastapi uvicorn python-multipart duckduckgo-search pillow gdown beautifulsoup4 accelerate bitsandbytes transformers diffusers sentencepiece protobuf imageio[ffmpeg]
+!wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared && chmod +x cloudflared
+
+import os, uuid, time, threading, subprocess, re, gc, torch
+from pathlib import Path
+from typing import Optional, List
+from PIL import Image
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
+
+ACTIVE_MODE_KEY = "${selectedModel.pipelineKey}"
+OUTPUT_DIR = Path("/kaggle/working/outputs")
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+$driveDownloadSnippet
+$modelLoaderSection
+
 app = FastAPI(title="Mobile AI Studio Backend")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 JOBS = {}
@@ -381,6 +461,8 @@ def health():
 
 @app.post("/chat")
 def chat(req: ChatRequest):
+    if llm_model is None:
+        return {"reply": "⚠️ این نوت‌بوک اختصاصیِ تصویر/ویدئو است. لینک سرور متن (LLM) را در بخش ۱ کشوی اتصال وارد کنید.", "web_search_used": False, "sources": []}
     sources, web_context = [], ""
     if req.web_search:
         try:
@@ -398,6 +480,8 @@ def chat(req: ChatRequest):
 
 @app.post("/translate-prompt")
 def translate_prompt(req: TranslateRequest):
+    if llm_model is None:
+        return {"prompt": req.prompt, "target": req.target}
     hints = {
         "flux_generate": "You are an expert Persian-to-English prompt engineer. Understand colloquial/informal Persian spelling accurately (e.g., 'خشگل' means 'خوشگل / attractive, beautiful'). Convert the Persian description into a rich, uncensored, ultra-detailed English image prompt (lighting, lens, composition). Output ONLY the final English prompt with no explanation or thinking tags.",
         "flux_edit": "Understand colloquial Persian accurately. Convert this Persian image-editing instruction into a precise English editing command. Output ONLY the English command.",
@@ -416,10 +500,10 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
     try:
         JOBS[job_id]["status"] = "running"
         JOBS[job_id]["progress"] = 10
-        JOBS[job_id]["message"] = "Loading model on GPU..."
+        JOBS[job_id]["message"] = "Loading dedicated model on GPU..."
         pipe = get_media_pipe()
         if pipe is None:
-            raise RuntimeError("شما کد بخش متن را اجرا کرده‌اید؛ برای ساخت عکس یا ویدئو، کد همان بخش را از صفحه خانه بسازید.")
+            raise RuntimeError("این نوت‌بوک اختصاصیِ مدل متنی است؛ لینک سرور عکس یا ویدئو را در کشوی اتصال وارد کنید.")
 
         w, h = calc_dims(aspect_ratio, max_dim)
         def on_step(p_obj, step_idx, t, kwargs):
@@ -434,6 +518,15 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
             if ACTIVE_MODE_KEY == "wan_i2v" and ref_path and ref_path.exists():
                 init_img = Image.open(ref_path).convert("RGB").resize((832, 480))
                 frames = pipe(image=init_img, prompt=prompt, num_frames=num_frames, num_inference_steps=steps, guidance_scale=cfg).frames[0]
+            elif ACTIVE_MODE_KEY == "cogvideox_15_i2v" and ref_path and ref_path.exists():
+                init_img = Image.open(ref_path).convert("RGB").resize((768, 512))
+                frames = pipe(image=init_img, prompt=prompt, num_frames=49, num_inference_steps=steps, guidance_scale=6.0).frames[0]
+            elif ACTIVE_MODE_KEY == "hunyuan_video_13b":
+                frames = pipe(prompt=prompt, width=768, height=512, num_frames=min(61, num_frames), num_inference_steps=max(20, steps)).frames[0]
+            elif ACTIVE_MODE_KEY == "wan_t2v_14b":
+                frames = pipe(prompt=prompt, width=832, height=480, num_frames=num_frames, num_inference_steps=max(20, steps), guidance_scale=5.0).frames[0]
+            elif ACTIVE_MODE_KEY == "ltx_video_13b":
+                frames = pipe(prompt=prompt, width=768, height=512, num_frames=num_frames, num_inference_steps=min(20, max(8, steps))).frames[0]
             else:
                 frames = pipe(prompt=prompt, width=768, height=512, num_frames=num_frames, num_inference_steps=steps, guidance_scale=cfg).frames[0]
             out_file = OUTPUT_DIR / f"{job_id}.mp4"
@@ -441,10 +534,12 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
             JOBS[job_id]["result_url"] = f"/video/{job_id}"
         else:
             ref_img = Image.open(ref_path).convert("RGB") if (ref_path and ref_path.exists()) else None
-            if ACTIVE_MODE_KEY == "flux1_kontext" and ref_img is not None:
+            if ACTIVE_MODE_KEY in ("flux1_kontext", "qwen_image_edit_20b") and ref_img is not None:
                 img = pipe(image=ref_img, prompt=prompt, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
             elif ACTIVE_MODE_KEY == "flux2_klein" and ref_img is not None:
                 img = pipe(image=ref_img, prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
+            elif ACTIVE_MODE_KEY == "qwen_image_20b":
+                img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, true_cfg_scale=cfg, callback_on_step_end=on_step).images[0]
             else:
                 img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
             out_file = OUTPUT_DIR / f"{job_id}.png"
@@ -523,7 +618,6 @@ def get_output_file(filename: str):
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(safe_path)
 
-# 4. استارت سرور و دریافت لینک Cloudflare Tunnel
 import uvicorn
 threading.Thread(target=lambda: uvicorn.run(app, host="0.0.0.0", port=8000, log_level="warning"), daemon=True).start()
 proc = subprocess.Popen(["./cloudflared", "tunnel", "--url", "http://127.0.0.1:8000"], stderr=subprocess.PIPE, text=True)
@@ -531,7 +625,7 @@ for line in proc.stderr:
     m = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", line)
     if m:
         print("\n" + "="*55)
-        print("🚀 لینک سرور آماده است! این آدرس را در اپلیکیشن وارد کنید:")
+        print("🚀 لینک سرور اختصاصی آماده است! در اپلیکیشن وارد کنید:")
         print(m.group(0))
         print("="*55 + "\n")
         break
