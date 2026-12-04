@@ -90,8 +90,20 @@ data class ServerOutputItem(
 
 data class StudioUiState(
     val currentTab: StudioTab = StudioTab.HOME,
-    val serverUrlInput: String = "",
-    val connectedBaseUrl: String = "",
+
+    // Multi-Server Dynamic Routing (Text/Prompt, Image, Video)
+    val textServerUrlInput: String = "",
+    val imageServerUrlInput: String = "",
+    val videoServerUrlInput: String = "",
+
+    val textConnectedUrl: String = "",
+    val imageConnectedUrl: String = "",
+    val videoConnectedUrl: String = "",
+
+    val textConnectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+    val imageConnectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+    val videoConnectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+
     val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
     val isConnectionDrawerOpen: Boolean = false,
     val connectionMessage: String? = null,
