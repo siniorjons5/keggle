@@ -177,10 +177,10 @@ object KaggleServerTemplate {
             repoId = "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۱۴ میلیاردی سینمایی (14B)",
-            sizeInfo = "حجم ~۹۰ گیگ | مصرف ۲۴ گیگ VRAM (Offload)",
+            sizeInfo = "حجم ~۹۰ گیگ | مصرف ۱۲ گیگ VRAM (بهینه‌سازی 4-bit)",
             bestFor = "متحرک‌سازی عکس‌های پرتره و صحنه‌های ساخته شده با FLUX",
-            strengths = "بالاترین کیفیت حفظ چهره و جزئیات تصویر اولیه در کل مدل‌های متن‌باز",
-            usageNotes = "در صفحه استودیو ویدئو وارد تب «عکس به ویدئو» شوید و فریم شروع را انتخاب کنید. به دلیل قدرت ۱۴ میلیاردی، رندر حدود ۳.۵ تا ۵ دقیقه زمان می‌برد.",
+            strengths = "بالاترین کیفیت حفظ چهره و جزئیات تصویر اولیه با کوانتیزاسیون هوشمند 4-bit بدون پر شدن RAM",
+            usageNotes = "در صفحه استودیو ویدئو وارد تب «عکس به ویدئو» شوید و فریم شروع را انتخاب کنید. رندر حدود ۳.۵ تا ۵ دقیقه زمان می‌برد.",
             pipelineKey = "wan_i2v"
         )
     )
@@ -218,7 +218,13 @@ object KaggleServerTemplate {
     media_pipe.enable_model_cpu_offload(gpu_id=0)"""
             "wan_i2v" -> """
     from diffusers import WanImageToVideoPipeline
-    media_pipe = WanImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+    from diffusers.quantizers import PipelineQuantizationConfig
+    quant_config = PipelineQuantizationConfig(
+        quant_backend="bitsandbytes_4bit",
+        quant_kwargs={"load_in_4bit": True, "bnb_4bit_quant_type": "nf4", "bnb_4bit_compute_dtype": torch.float16},
+        components_to_quantize=["transformer"]
+    )
+    media_pipe = WanImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, quantization_config=quant_config, torch_dtype=torch.float16)
     media_pipe.enable_model_cpu_offload(gpu_id=0)"""
             else -> """
     media_pipe = None"""
