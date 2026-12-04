@@ -84,7 +84,6 @@ fun MobileAIStudioApp(
         }
     }
 
-    // Back press on secondary tabs returns cleanly to Home Dashboard
     BackHandler(enabled = state.currentTab != StudioTab.HOME && !state.isRecoveryOpen) {
         viewModel.selectTab(StudioTab.HOME)
     }
@@ -97,7 +96,6 @@ fun MobileAIStudioApp(
         }
     }
 
-    // Centered responsive mobile-first shell (max 520dp on tablets/foldables, 100% on phones)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -116,11 +114,18 @@ fun MobileAIStudioApp(
                     StudioTopBar(
                         subtitleGpu = state.healthInfo.gpuName,
                         connectionStatus = state.connectionStatus,
+                        textStatus = state.textConnectionStatus,
+                        imageStatus = state.imageConnectionStatus,
+                        videoStatus = state.videoConnectionStatus,
                         isDrawerOpen = state.isConnectionDrawerOpen,
-                        serverUrlInput = state.serverUrlInput,
+                        textServerUrlInput = state.textServerUrlInput,
+                        imageServerUrlInput = state.imageServerUrlInput,
+                        videoServerUrlInput = state.videoServerUrlInput,
                         connectionMessage = state.connectionMessage,
                         onToggleDrawer = viewModel::toggleConnectionDrawer,
-                        onUrlChanged = viewModel::updateServerUrlInput,
+                        onTextUrlChanged = viewModel::updateTextServerUrlInput,
+                        onImageUrlChanged = viewModel::updateImageServerUrlInput,
+                        onVideoUrlChanged = viewModel::updateVideoServerUrlInput,
                         onTestAndConnect = { viewModel.testAndConnect(silent = false) },
                         onCopyKaggleCode = {
                             copyToClipboard(
@@ -255,7 +260,6 @@ fun MobileAIStudioApp(
                 }
             }
 
-            // Full-Screen Server Recovery & Output History Overlay
             if (state.isRecoveryOpen) {
                 RecoveryGalleryOverlay(
                     outputs = state.recoveryOutputs,
