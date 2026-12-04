@@ -41,11 +41,35 @@ object KaggleServerTemplate {
             repoId = "DavidAU/Mistral-Nemo-2407-12B-Thinking-Claude-Gemini-GPT5.2-Uncensored-HERETIC",
             category = GeneratorCategory.TEXT,
             paramsBillion = "۱۲.۲ میلیاردی (12B)",
-            sizeInfo = "حجم ~۲۴ گیگ | مصرف ۸ گیگ VRAM (حالت 4-bit)",
+            sizeInfo = "حجم ~۲۴.۵ گیگ | مصرف ۸ گیگ VRAM (حالت 4-bit)",
             bestFor = "داستان‌پردازی بی‌پرده، پرامپت‌نویسی سینمایی و استدلال سریع",
             strengths = "سانسورزدایی شده با روش Heretic، آموزش‌دیده با داده‌های Claude/Gemini/GPT-5.2، تفکر کوتاه و دقیق",
             usageNotes = "قبل از پاسخ یک بلوک کوتاه تفکر تولید می‌کند که باعث افزایش چشمگیر جزئیات و دقت پرامپت‌ها می‌شود. روی یک T4 به راحتی در کنار مدل‌های عکس اجرا می‌شود.",
             pipelineKey = "llm_heretic_12b"
+        ),
+        AiModelSpec(
+            id = "gemma4_12b",
+            name = "Gemma-4 12B Abliterated (متعادل و خوش‌فکر)",
+            repoId = "huihui-ai/Huihui-gemma-4-12B-it-abliterated",
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۱۲ میلیاردی (12B)",
+            sizeInfo = "حجم ~۲۴ گیگ | مصرف ۸.۵ گیگ VRAM (حالت 4-bit)",
+            bestFor = "نگارش روان فارسی، خلاصه‌سازی و پرامپت‌نویسی دقیق",
+            strengths = "نسل جدید خانواده Gemma بدون سانسور با سرعت بالا و درک خوب زبان فارسی",
+            usageNotes = "گزینه‌ای متعادل بین سرعت مدل ۸ میلیاردی و هوش مدل‌های ۲۷ میلیاردی؛ با سرعت بالا روی T4 اجرا می‌شود.",
+            pipelineKey = "llm_gemma_12b"
+        ),
+        AiModelSpec(
+            id = "gpt_oss_20b",
+            name = "OpenAI GPT-OSS 20B (استدلال و تحلیل)",
+            repoId = "openai/gpt-oss-20b",
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۲۰ میلیاردی (20B)",
+            sizeInfo = "حجم ~۴۱ گیگ | مصرف ۱۳.۵ گیگ VRAM (حالت 4-bit)",
+            bestFor = "تحلیل‌های منطقی، کدنویسی و پاسخ‌گویی ساختارمند",
+            strengths = "مدل متن‌باز ۲۰ میلیاردی با دقت بالا در دستورپذیری و استدلال گام‌به‌گام",
+            usageNotes = "به صورت خودکار روی دو گرافیک T4 توزیع می‌شود تا بدون فشار به حافظه با سرعت مناسب پاسخ دهد.",
+            pipelineKey = "llm_gpt_oss_20b"
         ),
         AiModelSpec(
             id = "qwen38_27b",
@@ -53,7 +77,7 @@ object KaggleServerTemplate {
             repoId = "huihui-ai/Huihui-Qwen3.8-27B-abliterated",
             category = GeneratorCategory.TEXT,
             paramsBillion = "۲۷ میلیاردی (27B)",
-            sizeInfo = "حجم ~۲۸ گیگ | مصرف ۱۷ گیگ VRAM (حالت 4-bit)",
+            sizeInfo = "حجم ~۵۵ گیگ | مصرف ۱۷ گیگ VRAM (حالت 4-bit)",
             bestFor = "درک عمیق فارسی، نویسندگی خلاقانه و پرامپت‌نویسی حرفه‌ای",
             strengths = "درک بالای کنایه و جزئیات فارسی، کاملاً بدون سانسور، استفاده بهینه از هر دو گرافیک T4 x2",
             usageNotes = "به دلیل حجم ۲۷ میلیاردی، بارگذاری اولیه آن حدود ۲ تا ۳ دقیقه زمان می‌برد اما کیفیت پاسخ‌دهی و درک فارسی آن در سطح مدل‌های تجاری بزرگ است.",
@@ -65,7 +89,7 @@ object KaggleServerTemplate {
             repoId = "huihui-ai/Huihui-gemma-4-26B-A4B-it-abliterated",
             category = GeneratorCategory.TEXT,
             paramsBillion = "۲۶ میلیاردی MoE (۴B فعال)",
-            sizeInfo = "حجم ~۲۶ گیگ | مصرف ۱۶ گیگ VRAM (حالت 4-bit)",
+            sizeInfo = "حجم ~۵۱ گیگ | مصرف ۱۶ گیگ VRAM (حالت 4-bit)",
             bestFor = "چت طولانی، تحلیل وب و پاسخ‌گویی فوق‌سریع",
             strengths = "معماری ترکیبی (MoE) با سرعت بسیار بالا (~۳۵ توکن/ثانیه) و حافظه متنی ۲۵۶K",
             usageNotes = "هوش یک مدل ۲۶ میلیاردی را با سرعت یک مدل کوچک ارائه می‌دهد؛ برای چت‌های طولانی و ترکیب با جستجوی وب عالی است.",
@@ -77,7 +101,7 @@ object KaggleServerTemplate {
             repoId = "Jackrong/Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled-v2",
             category = GeneratorCategory.TEXT,
             paramsBillion = "۲۷ میلیاردی استدلالی (27B)",
-            sizeInfo = "حجم ~۲۷ گیگ | مصرف ۱۷ گیگ VRAM (حالت 4-bit)",
+            sizeInfo = "حجم ~۵۵ گیگ | مصرف ۱۷ گیگ VRAM (حالت 4-bit)",
             bestFor = "استدلال پیچیده، برنامه‌نویسی و تحلیل دقیق",
             strengths = "تقطیرشده از استدلال Claude 4.6 Opus، دقت بسیار بالا در منطق و کدنویسی",
             usageNotes = "مناسب زمانی که علاوه بر پرامپت‌نویسی، نیاز به تحلیل‌های دقیق و استدلال مرحله‌به‌مرحله در بخش چت دارید.",
@@ -91,7 +115,7 @@ object KaggleServerTemplate {
             repoId = "black-forest-labs/FLUX.2-klein-4B",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۴ میلیاردی نسل جدید (4B)",
-            sizeInfo = "حجم ~۹ گیگ | مصرف ۱۳ گیگ VRAM",
+            sizeInfo = "حجم ~۲۳ گیگ | مصرف ۱۳ گیگ VRAM",
             bestFor = "تولید عکس فوق‌سریع + ویرایش عکس با دستور متنی",
             strengths = "رندر در ۱۵ تا ۲۵ ثانیه (فقط ۴ تا ۸ مرحله)، پشتیبانی هم‌زمان از ساخت و ویرایش تصویر",
             usageNotes = "در بخش استودیو عکس، تعداد مراحل (Steps) را روی ۴ تا ۸ و CFG را روی ۱.۰ تا ۲.۵ تنظیم کنید تا در کمتر از ۲۰ ثانیه خروجی بگیرید.",
@@ -103,23 +127,11 @@ object KaggleServerTemplate {
             repoId = "Tongyi-MAI/Z-Image-Turbo",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۶ میلیاردی (6B)",
-            sizeInfo = "حجم ~۱۲ گیگ | مصرف ۱۵ گیگ VRAM",
+            sizeInfo = "حجم ~۳۲ گیگ | مصرف ۱۵ گیگ VRAM",
             bestFor = "پرتره‌های فوق‌واقع‌گرایانه و صحنه‌های سینمایی سریع",
             strengths = "کیفیت بافت پوست و نورپردازی بی‌نظیر در فقط ۸ مرحله (حدود ۲۵ ثانیه)",
             usageNotes = "برای بهترین نتیجه، تعداد مراحل (Steps) را روی ۸ یا ۹ بگذارید و از پرامپت‌های انگلیسی توصیفی استفاده کنید.",
             pipelineKey = "z_image_turbo"
-        ),
-        AiModelSpec(
-            id = "flux1_dev",
-            name = "FLUX.1 [dev] (کیفیت طلایی)",
-            repoId = "black-forest-labs/FLUX.1-dev",
-            category = GeneratorCategory.IMAGE,
-            paramsBillion = "۱۲ میلیاردی استاندارد (12B)",
-            sizeInfo = "حجم ~۱۶ گیگ | مصرف ۱۸ گیگ VRAM",
-            bestFor = "بالاترین دقت جزئیات، آناتومی و نورپردازی استاندارد",
-            strengths = "مدل مرجع دنیای متن‌باز، وفاداری بسیار بالا به تک‌تک کلمات پرامپت",
-            usageNotes = "تنظیم پیشنهادی: Steps روی ۲۰ تا ۲۴ و CFG روی ۳.۵. زمان ساخت هر عکس حدود ۱.۵ تا ۲ دقیقه است.",
-            pipelineKey = "flux1_dev"
         ),
         AiModelSpec(
             id = "flux1_kontext",
@@ -127,7 +139,7 @@ object KaggleServerTemplate {
             repoId = "eramth/flux-kontext-4bit",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۱۲ میلیاردی تخصصی ویرایش (12B)",
-            sizeInfo = "حجم ~۱۴ گیگ | مصرف ۱۶ گیگ VRAM",
+            sizeInfo = "حجم ~۱۳.۵ گیگ | مصرف ۱۶ گیگ VRAM",
             bestFor = "تغییر لباس، پس‌زمینه، ژست و نور بدون تغییر چهره اصلی",
             strengths = "حفظ کامل هویت سوژه بدون نیاز به ماسک و قلم‌مو (Inpainting)",
             usageNotes = "در صفحه استودیو عکس وارد تب «ویرایش» شوید، عکس مرجع را آپلود کنید و دستور تغییر را بنویسید (Steps: 20, CFG: 2.5).",
@@ -141,7 +153,7 @@ object KaggleServerTemplate {
             repoId = "Lightricks/LTX-Video",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۲ میلیاردی بهینه (2B)",
-            sizeInfo = "حجم ~۱۲ گیگ | مصرف ۱۴ گیگ VRAM",
+            sizeInfo = "حجم ~۱۱ گیگ | مصرف ۱۴ گیگ VRAM",
             bestFor = "ساخت سریع کلیپ‌های کوتاه از روی متن یا عکس",
             strengths = "سریع‌ترین موتور ویدئویی روی کارت‌های T4 (رندر در حدود ۱ دقیقه)",
             usageNotes = "بهترین گزینه برای تست سریع ایده‌های ویدئویی؛ حرکت دوربین و سوژه را در پرامپت واضح توصیف کنید.",
@@ -153,7 +165,7 @@ object KaggleServerTemplate {
             repoId = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۱.۳ میلیاردی (1.3B)",
-            sizeInfo = "حجم ~۹ گیگ | مصرف ۱۲ گیگ VRAM",
+            sizeInfo = "حجم ~۲۸ گیگ | مصرف ۱۲ گیگ VRAM",
             bestFor = "تبدیل متن به ویدئو با فیزیک حرکت طبیعی و سبک",
             strengths = "مصرف رم بسیار پایین، بدون کرش روی T4 و حرکت‌های نرم و پیوسته",
             usageNotes = "مدت زمان ۳ تا ۵ ثانیه را انتخاب کنید تا ویدئو در حدود ۱.۵ تا ۲ دقیقه با کیفیت پایدار آماده شود.",
@@ -165,7 +177,7 @@ object KaggleServerTemplate {
             repoId = "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۱۴ میلیاردی سینمایی (14B)",
-            sizeInfo = "حجم ~۲۵ گیگ | مصرف ۲۴ گیگ VRAM (Offload)",
+            sizeInfo = "حجم ~۹۰ گیگ | مصرف ۲۴ گیگ VRAM (Offload)",
             bestFor = "متحرک‌سازی عکس‌های پرتره و صحنه‌های ساخته شده با FLUX",
             strengths = "بالاترین کیفیت حفظ چهره و جزئیات تصویر اولیه در کل مدل‌های متن‌باز",
             usageNotes = "در صفحه استودیو ویدئو وارد تب «عکس به ویدئو» شوید و فریم شروع را انتخاب کنید. به دلیل قدرت ۱۴ میلیاردی، رندر حدود ۳.۵ تا ۵ دقیقه زمان می‌برد.",
@@ -192,10 +204,6 @@ object KaggleServerTemplate {
     from diffusers import ZImagePipeline
     media_pipe = ZImagePipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
     media_pipe.enable_model_cpu_offload(gpu_id=0)"""
-            "flux1_dev" -> """
-    from diffusers import FluxPipeline
-    media_pipe = FluxPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.float16)
-    media_pipe.enable_model_cpu_offload(gpu_id=0)"""
             "flux1_kontext" -> """
     from diffusers import FluxKontextPipeline
     media_pipe = FluxKontextPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.float16)
@@ -218,15 +226,37 @@ object KaggleServerTemplate {
 
         val driveDownloadSnippet = if (hasDrive) {
             val expectedSubfolder = selectedModel.repoId.replace("/", "__")
+            val helperLlmSubfolder = "huihui-ai__Huihui-Qwen3-8B-abliterated-v2"
+            val helperDownloadBlock = if (selectedModel.category != GeneratorCategory.TEXT) {
+                """
+HELPER_LLM_DIR = CACHE_DIR + "/$helperLlmSubfolder"
+if not os.path.exists(HELPER_LLM_DIR):
+    print("🔍 در حال دریافت مترجم پرامپت سریع (Qwen3-8B) از Google Drive...")
+    for item in folder_items:
+        clean_path = item.path.strip("/")
+        if clean_path.split("/")[0] == "$helperLlmSubfolder":
+            target_file = os.path.join(CACHE_DIR, clean_path)
+            os.makedirs(os.path.dirname(target_file), exist_ok=True)
+            gdown.download(id=item.id, output=target_file, quiet=True)
+LLM_SOURCE = HELPER_LLM_DIR if os.path.exists(HELPER_LLM_DIR) else "$llmRepo"
+"""
+            } else {
+                """
+LLM_SOURCE = LOCAL_MODEL_DIR
+"""
+            }
+
             """
 import gdown
 CACHE_DIR = "/tmp/models_cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
 LOCAL_MODEL_DIR = CACHE_DIR + "/$expectedSubfolder"
 
+print("🔍 در حال بررسی فهرست پوشه‌های Google Drive...")
+folder_items = gdown.download_folder(id="$cleanDriveId", skip_download=True, quiet=True)
+
 if not os.path.exists(LOCAL_MODEL_DIR):
-    print("🔍 در حال جستجوی پوشه '$expectedSubfolder' در Google Drive...")
-    folder_items = gdown.download_folder(id="$cleanDriveId", skip_download=True, quiet=True)
+    print("📥 در حال دانلود اختصاصی پوشه '$expectedSubfolder' به /tmp...")
     found_any = False
     for item in folder_items:
         clean_path = item.path.strip("/")
@@ -238,15 +268,19 @@ if not os.path.exists(LOCAL_MODEL_DIR):
     if not found_any:
         raise RuntimeError("پوشه '$expectedSubfolder' در این مسیر گوگل درایو پیدا نشد! مطمئن شوید آیدی پوشه اصلی Models_Cache را وارد کرده‌اید.")
 SELECTED_SOURCE = LOCAL_MODEL_DIR
-"""
+$helperDownloadBlock"""
         } else {
+            val fallbackLlm = if (selectedModel.category == GeneratorCategory.TEXT) {
+                "LLM_SOURCE = SELECTED_SOURCE"
+            } else {
+                """LLM_SOURCE = "$llmRepo""""
+            }
             """
 SELECTED_SOURCE = "${selectedModel.repoId}"
-"""
+$fallbackLlm"""
         }
 
         val isTextOnly = selectedModel.category == GeneratorCategory.TEXT
-        val llmSourceLine = if (isTextOnly) "LLM_SOURCE = SELECTED_SOURCE" else """LLM_SOURCE = "$llmRepo""""
         val mediaSourceLine = if (isTextOnly) "MEDIA_SOURCE = None" else "MEDIA_SOURCE = SELECTED_SOURCE"
 
         return """
@@ -272,7 +306,6 @@ ACTIVE_MODE_KEY = "${selectedModel.pipelineKey}"
 OUTPUT_DIR = Path("/kaggle/working/outputs")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 $driveDownloadSnippet
-$llmSourceLine
 $mediaSourceLine
 
 # 1. بارگذاری مدل متنی بدون سانسور روی GPU
