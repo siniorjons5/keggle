@@ -96,7 +96,7 @@ object KaggleServerTemplate {
             pipelineKey = "llm_gpt_oss_20b"
         ),
 
-        // ==================== بخش ۲: کار با عکس (سرور شماره ۲ - توزیع دوگانه T4 x2) ====================
+        // ==================== بخش ۲: کار با عکس (سرور شماره ۲ - قبلی‌ها + NEW) ====================
         AiModelSpec(
             id = "qwen_image_20b",
             name = "Qwen-Image 20B (غول کیفیت تصویر)",
@@ -168,6 +168,67 @@ object KaggleServerTemplate {
             strengths = "رندر آنی در ۴ تا ۸ مرحله بدون هیچ فشار به حافظه",
             usageNotes = "Steps را روی ۴ تا ۸ و CFG را روی ۱.۰ تا ۲.۵ تنظیم کنید.",
             pipelineKey = "flux2_klein"
+        ),
+        // --- مدل‌های جدید تست‌شده (NEW) ---
+        AiModelSpec(
+            id = "kolors_new",
+            name = "NEW | Kwai-Kolors (درک کامل پرامپت)",
+            repoId = "Kwai-Kolors/Kolors-diffusers",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "مدل استودیویی (ChatGLM)",
+            sizeInfo = "اجرای fp16 + Sequential Offload روی T4",
+            bestFor = "اجرای دقیق پرامپت‌های طولانی، لباس‌های پرجزئیات و پرتره استودیویی",
+            strengths = "انکودر متنی ChatGLM بدون برش ۷۷ توکن؛ کیفیت عالی در رنگ و بافت",
+            usageNotes = "Steps: 25 و CFG: 5.0 توصیه می‌شود.",
+            pipelineKey = "kolors_new"
+        ),
+        AiModelSpec(
+            id = "flux1_lite_new",
+            name = "NEW | FLUX.1-Lite 8B (بدون نیاز به توکن)",
+            repoId = "Freepik/flux.1-lite-8B",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "۸ میلیاردی سبک (8B)",
+            sizeInfo = "اجرای fp16 + Sequential Offload روی T4",
+            bestFor = "پرتره واقع‌گرایانه، نور طبیعی و اجرای کامل جزئیات بدون قفل مخزن",
+            strengths = "نسخه سبک و باز از FLUX.1-dev با سرعت و دقت بالا",
+            usageNotes = "Steps: 25-28 و CFG: 3.5 تنظیم کنید.",
+            pipelineKey = "flux1_lite_new"
+        ),
+        AiModelSpec(
+            id = "sdxl_lightning_new",
+            name = "NEW | SDXL-Lightning 4-Step (موشک سرعت)",
+            repoId = "ByteDance/SDXL-Lightning",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "نسخه ۴ مرحله‌ای (SDXL)",
+            sizeInfo = "مستقیم روی cuda:0 (~۶.۵ گیگ VRAM)",
+            bestFor = "تولید آنی تصویر در فقط ۴ مرحله (زیر ۱۰ ثانیه)",
+            strengths = "سریع‌ترین موتور تولید عکس بدون نیاز به CPU offload",
+            usageNotes = "حتماً Steps را روی 4 و CFG را روی 0.0 بگذارید.",
+            pipelineKey = "sdxl_lightning_new"
+        ),
+        AiModelSpec(
+            id = "playground_v25_new",
+            name = "NEW | Playground v2.5 Aesthetic",
+            repoId = "playgroundai/playground-v2.5-1024px-aesthetic",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "مدل زیبایی‌شناختی (SDXL)",
+            sizeInfo = "مستقیم روی cuda:0 (~۶.۵ گیگ VRAM)",
+            bestFor = "چهره‌های جذاب استودیویی و نورپردازی نرم در زمان کوتاه",
+            strengths = "سرعت بسیار بالا روی تک‌کارت T4 بدون فشار به RAM",
+            usageNotes = "Steps: 25-30 و CFG: 3.0. پرامپت‌های کوتاه‌تر بهتر نتیجه می‌دهند.",
+            pipelineKey = "playground_v25_new"
+        ),
+        AiModelSpec(
+            id = "omnigen_edit_new",
+            name = "NEW | OmniGen v1 Edit (ویرایش بدون سانسور)",
+            repoId = "Shitao/OmniGen-v1-diffusers",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "موتور یکپارچه ویرایش دستوری",
+            sizeInfo = "bfloat16 + Sequential Offload + Attention Slicing",
+            bestFor = "تغییر رنگ لباس، استایل و محیط با دستور متنی و حفظ چهره",
+            strengths = "بدون سانسور، بدون نیاز به ماسک، پشتیبانی مستقیم از عکس ورودی",
+            usageNotes = "در تب «ویرایش» عکس مرجع را بدهید. ابعاد ۵۱۲ تا ۷۶۸ برای جلوگیری از OOM عالی است.",
+            pipelineKey = "omnigen_edit_new"
         ),
 
         // ==================== بخش ۳: تولید ویدئو (سرور شماره ۳ - بهینه‌سازی ضد OOM) ====================
@@ -301,6 +362,54 @@ object KaggleServerTemplate {
     media_pipe.enable_model_cpu_offload()
     if hasattr(media_pipe, "enable_vae_tiling"):
         media_pipe.enable_vae_tiling()"""
+            "kolors_new" -> """
+    from diffusers import KolorsPipeline
+    media_pipe = KolorsPipeline.from_pretrained(
+        MEDIA_SOURCE,
+        torch_dtype=torch.float16,
+        variant="fp16"
+    )
+    media_pipe.enable_sequential_cpu_offload()"""
+            "flux1_lite_new" -> """
+    from diffusers import FluxPipeline
+    media_pipe = FluxPipeline.from_pretrained(
+        MEDIA_SOURCE,
+        torch_dtype=torch.float16
+    )
+    media_pipe.enable_sequential_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
+            "sdxl_lightning_new" -> """
+    from diffusers import StableDiffusionXLPipeline, UNet2DConditionModel, EulerDiscreteScheduler
+    from huggingface_hub import hf_hub_download
+    from safetensors.torch import load_file
+    base_repo = "stabilityai/stable-diffusion-xl-base-1.0"
+    ckpt_path = hf_hub_download(MEDIA_SOURCE, "sdxl_lightning_4step_unet.safetensors")
+    unet = UNet2DConditionModel.from_config(base_repo, subfolder="unet").to("cuda:0", torch.float16)
+    unet.load_state_dict(load_file(ckpt_path, device="cuda:0"))
+    media_pipe = StableDiffusionXLPipeline.from_pretrained(
+        base_repo,
+        unet=unet,
+        torch_dtype=torch.float16,
+        variant="fp16"
+    ).to("cuda:0")
+    media_pipe.scheduler = EulerDiscreteScheduler.from_config(media_pipe.scheduler.config, timestep_spacing="trailing")"""
+            "playground_v25_new" -> """
+    from diffusers import DiffusionPipeline
+    media_pipe = DiffusionPipeline.from_pretrained(
+        MEDIA_SOURCE,
+        torch_dtype=torch.float16,
+        variant="fp16"
+    ).to("cuda:0")"""
+            "omnigen_edit_new" -> """
+    from diffusers import OmniGenPipeline
+    media_pipe = OmniGenPipeline.from_pretrained(
+        MEDIA_SOURCE,
+        torch_dtype=torch.bfloat16
+    )
+    media_pipe.enable_sequential_cpu_offload()
+    if hasattr(media_pipe, "enable_attention_slicing"):
+        media_pipe.enable_attention_slicing()"""
             "wan_t2v_14b" -> """
     from diffusers import WanPipeline
     from diffusers.quantizers import PipelineQuantizationConfig
@@ -464,7 +573,7 @@ def get_media_pipe():
 import os
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
-!pip install -q fastapi uvicorn python-multipart duckduckgo-search pillow gdown beautifulsoup4 accelerate bitsandbytes transformers diffusers sentencepiece protobuf imageio[ffmpeg]
+!pip install -q fastapi uvicorn python-multipart duckduckgo-search pillow gdown beautifulsoup4 accelerate bitsandbytes transformers diffusers sentencepiece protobuf peft imageio[ffmpeg]
 !wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared && chmod +x cloudflared
 
 import uuid, time, threading, subprocess, re, gc, torch
@@ -584,12 +693,33 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
                 JOBS[job_id]["result_url"] = f"/video/{job_id}"
             else:
                 ref_img = Image.open(ref_path).convert("RGB") if (ref_path and ref_path.exists()) else None
-                if ACTIVE_MODE_KEY in ("flux1_kontext", "qwen_image_edit_20b") and ref_img is not None:
+                if ACTIVE_MODE_KEY == "omnigen_edit_new" and ref_img is not None:
+                    safe_w = min(w, 768)
+                    safe_h = min(h, 768)
+                    resized_ref = ref_img.resize((safe_w, safe_h))
+                    omni_prompt = prompt if "<img><|image_1|></img>" in prompt else f"{prompt} in <img><|image_1|></img>, keep exact face and background unchanged"
+                    img = pipe(
+                        prompt=omni_prompt,
+                        input_images=[resized_ref],
+                        width=safe_w,
+                        height=safe_h,
+                        guidance_scale=2.5,
+                        img_guidance_scale=1.6,
+                        num_inference_steps=steps,
+                        callback_on_step_end=on_step
+                    ).images[0]
+                elif ACTIVE_MODE_KEY in ("flux1_kontext", "qwen_image_edit_20b") and ref_img is not None:
                     img = pipe(image=ref_img, prompt=prompt, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
                 elif ACTIVE_MODE_KEY == "flux2_klein" and ref_img is not None:
                     img = pipe(image=ref_img, prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
                 elif ACTIVE_MODE_KEY == "qwen_image_20b":
                     img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, true_cfg_scale=cfg, callback_on_step_end=on_step).images[0]
+                elif ACTIVE_MODE_KEY == "sdxl_lightning_new":
+                    img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=4, guidance_scale=0.0, callback_on_step_end=on_step).images[0]
+                elif ACTIVE_MODE_KEY == "kolors_new":
+                    img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, generator=torch.Generator("cpu").manual_seed(42), callback_on_step_end=on_step).images[0]
+                elif ACTIVE_MODE_KEY == "flux1_lite_new":
+                    img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, generator=torch.Generator("cpu").manual_seed(42), callback_on_step_end=on_step).images[0]
                 else:
                     img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
                 out_file = OUTPUT_DIR / f"{job_id}.png"
