@@ -44,6 +44,7 @@ import com.example.ui.components.StudioTopBar
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImageStudioScreen
+import com.example.ui.screens.SavedNotebooksScreen
 import com.example.ui.screens.VideoStudioScreen
 import com.example.ui.theme.MobileAIStudioTheme
 import com.example.ui.theme.StudioBg
@@ -247,6 +248,8 @@ fun MobileAIStudioApp(
                                     viewModel.downloadMedia(url, name, isVideo = true)
                                 }
                             )
+
+                            StudioTab.NOTEBOOKS -> SavedNotebooksScreen()
                         }
                     }
                 }
