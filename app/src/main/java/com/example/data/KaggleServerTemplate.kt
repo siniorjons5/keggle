@@ -376,7 +376,28 @@ object KaggleServerTemplate {
         MEDIA_SOURCE,
         torch_dtype=torch.float16
     )
-  
+    media_pipe.enable_sequential_cpu_offload()
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
+            "sdxl_lightning_new" -> """
+    from diffusers import StableDiffusionXLPipeline, UNet2DConditionModel, EulerDiscreteScheduler
+    from safetensors.torch import load_file
+    if MEDIA_SOURCE.startswith("/kaggle/input/"):
+        base_repo = MEDIA_SOURCE
+        ckpt_path = f"{MEDIA_SOURCE}/sdxl_lightning_4step_unet.safetensors"
+    else:
+        from huggingface_hub import hf_hub_download
+        base_repo = "stabilityai/stable-diffusion-xl-base-1.0"
+        ckpt_path = hf_hub_download(MEDIA_SOURCE, "sdxl_lightning_4step_unet.safetensors")
+    unet = UNet2DConditionModel.from_config(base_repo, subfolder="unet").to("cuda:0", torch.float16)
+    unet.load_state_dict(load_file(ckpt_path, device="cuda:0"))
+    media_pipe = StableDiffusionXLPipeline.from_pretrained(
+        base_repo,
+        unet=unet,
+        torch_dtype=torch.float16,
+        variant="fp16"
+    ).to("cuda:0")
+    media_pipe.scheduler = EulerDiscreteScheduler.from_config(media_pipe.scheduler.config, timestep_spacing="trailing")"""
             "playground_v25_new" -> """
     from diffusers import DiffusionPipeline
     media_pipe = DiffusionPipeline.from_pretrained(
@@ -802,6 +823,7 @@ for line in proc.stderr:
         print(m.group(0))
         print("="*55 + "\n")
         break
+proc.wait()
 """.trimIndent()
     }
 
