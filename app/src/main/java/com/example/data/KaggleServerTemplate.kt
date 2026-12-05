@@ -35,7 +35,7 @@ object KaggleServerTemplate {
             paramsBillion = "۴.۵ میلیاردی GGUF (بدون مصرف GPU)",
             sizeInfo = "ذخیره در کگل (~3.5 GB) | اجرا روی CPU رایگان",
             bestFor = "چت روزمره بدون سانسور، پاسخ‌گویی سریع و ترجمه پرامپت بدون مصرف سهمیه GPU",
-            strengths = "ذخیره‌شده در Private Models، استارت بسیار سریع بدون نیاز به روشن کردن کارت گرافیک",
+            strengths = "ذخیره‌شده در Private Models، استارت سریع بدون نیاز به روشن کردن کارت گرافیک",
             usageNotes = "سهمیه ۳۰ ساعته GPU را مصرف نمی‌کند؛ ایده‌آل برای چت‌های معمولی و ترجمه پرامپت.",
             pipelineKey = "llm_gguf_cpu"
         ),
@@ -316,7 +316,7 @@ object KaggleServerTemplate {
 # مدل اختصاصی: ${selectedModel.name}
 # تنظیمات Kaggle: Accelerator = None (CPU رایگان) | Internet = On
 # ============================================================
-import os, glob, uuid, time, threading, subprocess, re
+import os, sys, glob, uuid, time, threading, subprocess, re
 from pathlib import Path
 from typing import Optional, List
 
@@ -326,8 +326,9 @@ os.environ["HF_HUB_DISABLE_XET"] = "1"
 os.environ["HF_HOME"] = "/kaggle/working/hf_cache"
 os.environ["TMPDIR"] = "/kaggle/working/tmp_sys"
 
-!pip install -q fastapi uvicorn llama-cpp-python huggingface_hub duckduckgo-search
-!wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared && chmod +x cloudflared
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "fastapi", "uvicorn", "llama-cpp-python", "huggingface_hub", "duckduckgo-search"], check=False)
+subprocess.run(["wget", "-q", "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", "-O", "cloudflared"], check=False)
+subprocess.run(["chmod", "+x", "cloudflared"], check=False)
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -542,7 +543,6 @@ proc.wait()
             "ltx_video_2b" -> """
     from diffusers import LTXImageToVideoPipeline, LTXPipeline
     from transformers import T5EncoderModel, T5TokenizerFast
-    # چون نسخه کامپکت بدون T5-XXL سنگین در Private Models ذخیره شده، انکودر متنی در صورت نیاز سبک بارگذاری می‌شود
     if MEDIA_SOURCE.startswith("/kaggle/input/") and not os.path.exists(f"{MEDIA_SOURCE}/text_encoder"):
         text_encoder = T5EncoderModel.from_pretrained("google/t5-v1_1-xxl", torch_dtype=torch.bfloat16)
         tokenizer_t5 = T5TokenizerFast.from_pretrained("google/t5-v1_1-xxl")
@@ -669,7 +669,7 @@ def get_media_pipe():
 # مدل اختصاصی: ${selectedModel.name} (${selectedModel.paramsBillion})
 # تنظیمات Kaggle: Accelerator = GPU T4 x2 | Internet = On
 # ============================================================
-import os
+import os, sys, uuid, time, threading, subprocess, re, gc
 
 os.makedirs("/kaggle/working/hf_cache", exist_ok=True)
 os.makedirs("/kaggle/working/tmp_sys", exist_ok=True)
@@ -679,10 +679,11 @@ os.environ["HF_HUB_CACHE"] = "/kaggle/working/hf_cache"
 os.environ["TMPDIR"] = "/kaggle/working/tmp_sys"
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
-!pip install -q fastapi uvicorn python-multipart duckduckgo-search pillow gdown beautifulsoup4 accelerate bitsandbytes transformers diffusers sentencepiece protobuf peft imageio[ffmpeg]
-!wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared && chmod +x cloudflared
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "fastapi", "uvicorn", "python-multipart", "duckduckgo-search", "pillow", "gdown", "beautifulsoup4", "accelerate", "bitsandbytes", "transformers", "diffusers", "sentencepiece", "protobuf", "peft", "imageio[ffmpeg]"], check=False)
+subprocess.run(["wget", "-q", "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", "-O", "cloudflared"], check=False)
+subprocess.run(["chmod", "+x", "cloudflared"], check=False)
 
-import uuid, time, threading, subprocess, re, gc, torch
+import torch
 from pathlib import Path
 from typing import Optional, List
 from PIL import Image
