@@ -11,6 +11,7 @@ data class AiModelSpec(
     val name: String,
     val repoId: String,
     val kaggleSlug: String,
+    val isCpuOnly: Boolean = false,
     val category: GeneratorCategory,
     val paramsBillion: String,
     val sizeInfo: String,
@@ -23,125 +24,201 @@ data class AiModelSpec(
 object KaggleServerTemplate {
 
     val ALL_MODELS: List<AiModelSpec> = listOf(
-        // ==================== بخش ۱: کار با متن و پرامپت ====================
+        // ==================== بخش ۱A: چت ساده و ترجمه پرامپت (بدون گرافیک / CPU رایگان) ====================
         AiModelSpec(
-            id = "qwen3_8b",
-            name = "Qwen3-8B Abliterated (پیشنهادی و سریع)",
-            repoId = "huihui-ai/Huihui-Qwen3-8B-abliterated-v2",
-            kaggleSlug = "qwen3-8b-abliterated",
+            id = "gemma4_e4b_abliterated_cpu",
+            name = "CPU | Gemma 4 E4B Abliterated (چت ساده بدون گرافیک)",
+            repoId = "mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF",
+            kaggleSlug = "gemma4-e4b-abliterated-gguf",
+            isCpuOnly = true,
             category = GeneratorCategory.TEXT,
-            paramsBillion = "۸ میلیاردی (8B)",
-            sizeInfo = "حجم ~۸.۵ گیگ | مصرف ۵.۵ گیگ VRAM",
-            bestFor = "مترجم پرامپت فوق‌سریع + چت بدون سانسور و جستجوی وب",
-            strengths = "بدون سانسور، بسیار سریع (~۵۰ توکن/ثانیه)، جاگیری راحت در فضای کگل",
-            usageNotes = "بهترین گزینه برای سرور متن جهت تبدیل پرامپت‌های فارسی به انگلیسی سینمایی.",
-            pipelineKey = "llm_8b"
+            paramsBillion = "۴.۵ میلیاردی GGUF (بدون مصرف GPU)",
+            sizeInfo = "ذخیره در کگل (~3.5 GB) | اجرا روی CPU رایگان",
+            bestFor = "چت روزمره بدون سانسور، پاسخ‌گویی سریع و ترجمه پرامپت بدون مصرف سهمیه GPU",
+            strengths = "ذخیره‌شده در Private Models، استارت بسیار سریع بدون نیاز به روشن کردن کارت گرافیک",
+            usageNotes = "سهمیه ۳۰ ساعته GPU را مصرف نمی‌کند؛ ایده‌آل برای چت‌های معمولی و ترجمه پرامپت.",
+            pipelineKey = "llm_gguf_cpu"
         ),
         AiModelSpec(
-            id = "mistral_nemo_heretic_12b",
-            name = "Mistral-Nemo 12B Heretic Uncensored",
-            repoId = "DavidAU/Mistral-Nemo-2407-12B-Thinking-Claude-Gemini-GPT5.2-Uncensored-HERETIC",
-            kaggleSlug = "mistral-nemo-12b-heretic",
+            id = "qwen3_8b_cpu",
+            name = "CPU | Qwen3-8B Abliterated (فارسی قوی بدون گرافیک)",
+            repoId = "mradermacher/Huihui-Qwen3-8B-abliterated-v2-GGUF",
+            kaggleSlug = "qwen3-8b-abliterated-gguf",
+            isCpuOnly = true,
             category = GeneratorCategory.TEXT,
-            paramsBillion = "۱۲.۲ میلیاردی (12B)",
-            sizeInfo = "حجم ~۲۴.۵ گیگ | مصرف ۸ گیگ VRAM (حالت 4-bit)",
-            bestFor = "داستان‌پردازی بی‌پرده، پرامپت‌نویسی سینمایی و استدلال سریع",
-            strengths = "سانسورزدایی شده با روش Heretic، آموزش‌دیده با داده‌های Claude/Gemini/GPT-5.2",
-            usageNotes = "بسیار سریع و خوش‌فکر در توصیف صحنه‌های تصویری.",
-            pipelineKey = "llm_heretic_12b"
+            paramsBillion = "۸ میلیاردی GGUF (بدون مصرف GPU)",
+            sizeInfo = "ذخیره در کگل (~5.0 GB) | اجرا روی CPU رایگان",
+            bestFor = "چت فارسی روان، جستجوی وب و پرامپت‌نویسی بدون روشن کردن گرافیک",
+            strengths = "درک عالی زبان محاوره‌ای فارسی و آماده در فضای شخصی کگل",
+            usageNotes = "مناسب مکالمات طولانی و ترجمه پرامپت بدون مصرف سهمیه گرافیک.",
+            pipelineKey = "llm_gguf_cpu"
         ),
+        AiModelSpec(
+            id = "gemma4_e4b_cpu",
+            name = "CPU | Gemma 4 E4B Instruct (رسمی بدون گرافیک)",
+            repoId = "bartowski/google_gemma-4-E4B-it-GGUF",
+            kaggleSlug = "gemma4-e4b-gguf",
+            isCpuOnly = true,
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۴.۵ میلیاردی GGUF (بدون مصرف GPU)",
+            sizeInfo = "ذخیره در کگل (~3.5 GB) | اجرا روی CPU رایگان",
+            bestFor = "پاسخ‌های منظم، دسته‌بندی متن و کارهای عمومی بدون گرافیک",
+            strengths = "نسخه استاندارد گوگل ذخیره‌شده در Private Models",
+            usageNotes = "بدون نیاز به GPU؛ سریع و پایدار.",
+            pipelineKey = "llm_gguf_cpu"
+        ),
+        AiModelSpec(
+            id = "llama31_8b_cpu",
+            name = "CPU | Llama-3.1-8B Uncensored (بدون گرافیک)",
+            repoId = "Orenguteng/Llama-3.1-8B-Lexi-Uncensored-V2-GGUF",
+            kaggleSlug = "llama31-8b-uncensored-gguf",
+            isCpuOnly = true,
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۸ میلیاردی GGUF (بدون مصرف GPU)",
+            sizeInfo = "ذخیره در کگل (~4.9 GB) | اجرا روی CPU رایگان",
+            bestFor = "نویسندگی خلاقانه و مکالمه آزاد روی CPU رایگان",
+            strengths = "بدون سانسور و ذخیره‌شده در فضای شخصی کگل",
+            usageNotes = "بدون مصرف سهمیه GPU.",
+            pipelineKey = "llm_gguf_cpu"
+        ),
+        AiModelSpec(
+            id = "qwen25_3b_cpu",
+            name = "CPU | Qwen2.5-3B Ultra Fast (فوق‌سریع بدون گرافیک)",
+            repoId = "Qwen/Qwen2.5-3B-Instruct-GGUF",
+            kaggleSlug = "qwen25-3b-cpu-gguf",
+            isCpuOnly = true,
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۳ میلیاردی GGUF (بدون مصرف GPU)",
+            sizeInfo = "ذخیره در کگل (~2.1 GB) | اجرا روی CPU رایگان",
+            bestFor = "سریع‌ترین پاسخ‌گویی متنی روی CPU کگل (بالای ۲۰ توکن/ثانیه)",
+            strengths = "سبک‌ترین و سریع‌ترین مدل متنی ذخیره‌شده در کگل",
+            usageNotes = "ایده‌آل برای ترجمه آنی پرامپت‌های عکس و ویدئو.",
+            pipelineKey = "llm_gguf_cpu"
+        ),
+
+        // ==================== بخش ۱B: کدینگ و استدلال سنگین (با گرافیک روشن GPU T4 x2) ====================
         AiModelSpec(
             id = "qwen35_27b",
-            name = "Qwen3.5-27B Abliterated (نسخه سنگین)",
+            name = "GPU | Qwen3.5-27B Abliterated (کدینگ و استدلال سنگین)",
             repoId = "huihui-ai/Huihui-Qwen3.5-27B-abliterated",
             kaggleSlug = "qwen35-27b-abliterated",
+            isCpuOnly = false,
             category = GeneratorCategory.TEXT,
-            paramsBillion = "۲۷ میلیاردی (27B)",
-            sizeInfo = "حجم ~۵۲ گیگ | مصرف ۱۷ گیگ VRAM (حالت 4-bit)",
-            bestFor = "پرامپت‌نویسی سینمایی فوق‌حرفه‌ای و تحلیل عمیق فارسی",
-            strengths = "نسل جدید Qwen 3.5 بدون سانسور با استفاده از هر دو گرافیک T4 x2",
-            usageNotes = "به دلیل حجم ۵۲ گیگابایتی، کمی زمان‌برتر لود می‌شود.",
+            paramsBillion = "۲۷ میلیاردی (نیازمند GPU T4 x2)",
+            sizeInfo = "مصرف ۱۷ گیگ VRAM (حالت 4-bit)",
+            bestFor = "برنامه‌نویسی پیچیده، معماری نرم‌افزار، پرامپت‌نویسی سینمایی فوق‌حرفه‌ای",
+            strengths = "نسل جدید Qwen 3.5 بدون سانسور با قدرت کامل هر دو کارت گرافیک T4",
+            usageNotes = "گرافیک T4 x2 را روشن می‌کند؛ پس از پایان کار سرور را متوقف کنید.",
             pipelineKey = "llm_qwen35_27b"
         ),
         AiModelSpec(
+            id = "qwen_claude_27b",
+            name = "GPU | Qwen3.5-27B Claude-4.6 Reasoning (تخصصی کد)",
+            repoId = "Jackrong/Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled-v2",
+            kaggleSlug = "qwen35-27b-claude-reasoning",
+            isCpuOnly = false,
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۲۷ میلیاردی استدلالی (GPU T4 x2)",
+            sizeInfo = "مصرف ۱۷ گیگ VRAM (حالت 4-bit)",
+            bestFor = "دیباگ کد، الگوریتم‌نویسی و استدلال چندمرحله‌ای",
+            strengths = "تقطیرشده از استدلال Claude 4.6 Opus با دقت بسیار بالا در کدنویسی",
+            usageNotes = "مخصوص کارهای کدینگ و تحلیلی روی GPU.",
+            pipelineKey = "llm_reasoning"
+        ),
+        AiModelSpec(
+            id = "mistral_nemo_heretic_12b",
+            name = "GPU | Mistral-Nemo 12B Heretic Uncensored",
+            repoId = "DavidAU/Mistral-Nemo-2407-12B-Thinking-Claude-Gemini-GPT5.2-Uncensored-HERETIC",
+            kaggleSlug = "mistral-nemo-12b-heretic",
+            isCpuOnly = false,
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۱۲.۲ میلیاردی (GPU T4 x2)",
+            sizeInfo = "مصرف ۸ گیگ VRAM (حالت 4-bit)",
+            bestFor = "کدنویسی سریع، داستان‌پردازی بی‌پرده و استدلال",
+            strengths = "سرعت بسیار بالا روی GPU همراه با قدرت استدلال ترکیبی",
+            usageNotes = "اجرا روی GPU.",
+            pipelineKey = "llm_heretic_12b"
+        ),
+        AiModelSpec(
             id = "gemma4_26b",
-            name = "Gemma-4 26B-A4B MoE Abliterated",
+            name = "GPU | Gemma-4 26B-A4B MoE Abliterated",
             repoId = "huihui-ai/Huihui-gemma-4-26B-A4B-it-abliterated",
             kaggleSlug = "gemma4-26b-abliterated",
+            isCpuOnly = false,
             category = GeneratorCategory.TEXT,
-            paramsBillion = "۲۶ میلیاردی MoE (۴B فعال)",
-            sizeInfo = "حجم ~۵۱ گیگ | مصرف ۱۶ گیگ VRAM (حالت 4-bit)",
-            bestFor = "چت طولانی، تحلیل وب و پاسخ‌گویی سریع",
-            strengths = "معماری ترکیبی (MoE) با سرعت بالا (~۳۵ توکن/ثانیه) و حافظه متنی ۲۵۶K",
-            usageNotes = "هوش یک مدل ۲۶ میلیاردی را با سرعت بالا ارائه می‌دهد.",
+            paramsBillion = "۲۶ میلیاردی MoE (GPU T4 x2)",
+            sizeInfo = "مصرف ۱۶ گیگ VRAM (حالت 4-bit)",
+            bestFor = "کدینگ طولانی، تحلیل فایل و چت حرفه‌ای با حافظه ۲۵۶K",
+            strengths = "هوش یک مدل ۲۶ میلیاردی با سرعت معماری MoE",
+            usageNotes = "اجرا روی GPU.",
             pipelineKey = "llm_gemma"
         ),
 
-        // ==================== بخش ۲: کار با عکس (تولید و ویرایش) ====================
+        // ==================== بخش ۲: کار با عکس (ذخیره‌شده در Private Models + آنلاین) ====================
         AiModelSpec(
             id = "playground_v25_new",
-            name = "Playground v2.5 Aesthetic (سبک و باکیفیت)",
+            name = "Playground v2.5 Aesthetic (آماده در کگل)",
             repoId = "playgroundai/playground-v2.5-1024px-aesthetic",
             kaggleSlug = "playground-v25-aesthetic",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "مدل زیبایی‌شناختی (SDXL)",
-            sizeInfo = "حجم ~۶.۹ گیگ | مستقیم روی cuda:0 (~۶.۵ گیگ VRAM)",
+            sizeInfo = "ذخیره در کگل (~6.9 GB) | اجرای فوری روی cuda:0",
             bestFor = "چهره‌های جذاب استودیویی و نورپردازی نرم در زمان کوتاه",
-            strengths = "حجم کم، سرعت بسیار بالا روی تک‌کارت T4 بدون فشار به RAM",
-            usageNotes = "Steps: 25-30 و CFG: 3.0. پرامپت‌های کوتاه‌تر بهتر نتیجه می‌دهند.",
+            strengths = "ذخیره‌شده در Private Models؛ بدون دانلود از اینترنت و آماده در چند ثانیه",
+            usageNotes = "Steps: 25-30 و CFG: 3.0.",
             pipelineKey = "playground_v25_new"
         ),
         AiModelSpec(
             id = "sdxl_lightning_new",
-            name = "SDXL-Lightning 4-Step (موشک سرعت)",
+            name = "SDXL-Lightning 4-Step (آماده در کگل | موشک سرعت)",
             repoId = "ByteDance/SDXL-Lightning",
             kaggleSlug = "sdxl-lightning-4step",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "نسخه ۴ مرحله‌ای (SDXL)",
-            sizeInfo = "حجم ~۱۲ گیگ | مستقیم روی cuda:0 (~۶.۵ گیگ VRAM)",
+            sizeInfo = "ذخیره در کگل (~12 GB) | اجرای فوری روی cuda:0",
             bestFor = "تولید آنی تصویر در فقط ۴ مرحله (زیر ۱۰ ثانیه)",
-            strengths = "سریع‌ترین موتور تولید عکس بدون نیاز به CPU offload",
+            strengths = "ذخیره‌شده در Private Models؛ سریع‌ترین موتور تولید عکس",
             usageNotes = "حتماً Steps را روی 4 و CFG را روی 0.0 بگذارید.",
             pipelineKey = "sdxl_lightning_new"
         ),
         AiModelSpec(
             id = "omnigen_edit_new",
-            name = "OmniGen v1 Edit (ویرایش بدون سانسور)",
+            name = "OmniGen v1 Edit (آماده در کگل | ویرایش بدون سانسور)",
             repoId = "Shitao/OmniGen-v1-diffusers",
             kaggleSlug = "omnigen-v1-edit",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "موتور یکپارچه ویرایش دستوری",
-            sizeInfo = "حجم ~۱۵.۵ گیگ | bfloat16 + Sequential Offload",
+            sizeInfo = "ذخیره در کگل (~15.5 GB) | bfloat16 + Offload",
             bestFor = "تغییر رنگ لباس، استایل و محیط با دستور متنی و حفظ چهره",
-            strengths = "بدون سانسور، بدون نیاز به ماسک، پشتیبانی مستقیم از عکس ورودی",
-            usageNotes = "در تب «ویرایش» عکس مرجع را بدهید. ابعاد ۵۱۲ تا ۷۶۸ برای جلوگیری از OOM عالی است.",
+            strengths = "ذخیره‌شده در Private Models؛ بدون سانسور و بدون نیاز به ماسک",
+            usageNotes = "در تب «ویرایش» عکس مرجع را بدهید. ابعاد ۵۱۲ تا ۷۶۸ عالی است.",
             pipelineKey = "omnigen_edit_new"
         ),
         AiModelSpec(
             id = "kolors_new",
-            name = "Kwai-Kolors (درک کامل پرامپت)",
+            name = "Kwai-Kolors (آماده در کگل | درک کامل پرامپت)",
             repoId = "Kwai-Kolors/Kolors-diffusers",
             kaggleSlug = "kwai-kolors-fp16",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "مدل استودیویی (ChatGLM)",
-            sizeInfo = "حجم ~۱۸ گیگ | اجرای fp16 + Sequential Offload",
+            sizeInfo = "ذخیره در کگل (~18 GB) | اجرای fp16 + Offload",
             bestFor = "اجرای دقیق پرامپت‌های طولانی، لباس‌های پرجزئیات و پرتره استودیویی",
-            strengths = "انکودر متنی ChatGLM بدون برش ۷۷ توکن؛ کیفیت عالی در رنگ و بافت",
+            strengths = "ذخیره‌شده در Private Models؛ انکودر متنی ChatGLM بدون برش ۷۷ توکن",
             usageNotes = "Steps: 25 و CFG: 5.0 توصیه می‌شود.",
             pipelineKey = "kolors_new"
         ),
         AiModelSpec(
-            id = "flux1_lite_new",
-            name = "FLUX.1-Lite 8B (بدون نیاز به توکن)",
-            repoId = "Freepik/flux.1-lite-8B",
-            kaggleSlug = "flux1-lite-8b",
+            id = "flux1_dev_full",
+            name = "FLUX.1 [dev] NF4 (آماده در کگل | کیفیت مرجع)",
+            repoId = "diffusers/FLUX.1-dev-bnb-4bit",
+            kaggleSlug = "flux1-dev-nf4",
             category = GeneratorCategory.IMAGE,
-            paramsBillion = "۸ میلیاردی سبک (8B)",
-            sizeInfo = "حجم ~۲۵ گیگ | اجرای fp16 + Sequential Offload",
-            bestFor = "پرتره واقع‌گرایانه، نور طبیعی و اجرای کامل جزئیات بدون قفل مخزن",
-            strengths = "نسخه سبک و باز از FLUX.1-dev با سرعت و دقت بالا",
-            usageNotes = "Steps: 25-28 و CFG: 3.5 تنظیم کنید.",
-            pipelineKey = "flux1_lite_new"
+            paramsBillion = "۱۲ میلیاردی مرجع (12B NF4)",
+            sizeInfo = "ذخیره در کگل | توزیع روی T4 x2",
+            bestFor = "عکس‌های فوق‌واقع‌گرایانه، بافت طبیعی پوست و کنترل دقیق روی جزئیات",
+            strengths = "ذخیره‌شده در Private Models تحت نام flux1-dev-nf4",
+            usageNotes = "Steps: 20-28 و CFG: 3.5.",
+            pipelineKey = "flux1_dev_full"
         ),
         AiModelSpec(
             id = "flux2_klein",
@@ -150,24 +227,11 @@ object KaggleServerTemplate {
             kaggleSlug = "flux2-klein-4b",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۴ میلیاردی نسل جدید (4B)",
-            sizeInfo = "حجم ~۱۲ گیگ | توزیع روی T4 x2",
+            sizeInfo = "مصرف ~۱۳ گیگ VRAM",
             bestFor = "تولید و ویرایش زیر ۲۰ ثانیه با تمام رم آزاد",
-            strengths = "رندر آنی در ۴ تا ۸ مرحله بدون هیچ فشار به حافظه",
+            strengths = "رندر آنی در ۴ تا ۸ مرحله",
             usageNotes = "Steps را روی ۴ تا ۸ و CFG را روی ۱.۰ تا ۲.۵ تنظیم کنید.",
             pipelineKey = "flux2_klein"
-        ),
-        AiModelSpec(
-            id = "flux1_dev_full",
-            name = "FLUX.1 [dev] 12B (نسخه 4-bit)",
-            repoId = "diffusers/FLUX.1-dev-bnb-4bit",
-            kaggleSlug = "flux1-dev-bnb-4bit",
-            category = GeneratorCategory.IMAGE,
-            paramsBillion = "۱۲ میلیاردی مرجع (12B)",
-            sizeInfo = "حجم ~۱۶ گیگ | مصرف ~۱۴ گیگ VRAM",
-            bestFor = "عکس‌های فوق‌واقع‌گرایانه، بافت طبیعی پوست و کنترل دقیق روی جزئیات",
-            strengths = "نسخه کوانتایز شده FLUX.1-dev با تمام قدرت کارت T4",
-            usageNotes = "تعداد مراحل (Steps) ۲۰ تا ۲۸ و CFG روی ۳.۵ عالی جواب می‌دهد.",
-            pipelineKey = "flux1_dev_full"
         ),
         AiModelSpec(
             id = "flux1_kontext",
@@ -176,10 +240,10 @@ object KaggleServerTemplate {
             kaggleSlug = "flux-kontext-4bit",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۱۲ میلیاردی تخصصی ویرایش (12B)",
-            sizeInfo = "حجم ~۱۵ گیگ | مصرف ~۱۳.۵ گیگ VRAM",
+            sizeInfo = "مصرف ~۱۳.۵ گیگ VRAM",
             bestFor = "تغییر ژست، استایل و محیط بدون نیاز به ماسک",
-            strengths = "سرعت بالا و حفظ هویت سوژه با تمام منابع آزاد گرافیک",
-            usageNotes = "در تب «ویرایش» عکس مرجع را آپلود کنید و دستور بدهید (Steps: 20, CFG: 2.5).",
+            strengths = "حفظ هویت سوژه در ویرایش تصویر",
+            usageNotes = "در تب «ویرایش» عکس مرجع را آپلود کنید (Steps: 20, CFG: 2.5).",
             pipelineKey = "flux1_kontext"
         ),
         AiModelSpec(
@@ -189,38 +253,38 @@ object KaggleServerTemplate {
             kaggleSlug = "z-image-turbo-6b",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "۶ میلیاردی (6B)",
-            sizeInfo = "حجم ~۱۴ گیگ | مصرف ~۱۵ گیگ VRAM",
+            sizeInfo = "مصرف ~۱۵ گیگ VRAM",
             bestFor = "تولید سریع پرتره‌های سینمایی در فقط ۸ مرحله",
-            strengths = "رندر بسیار سریع در حدود ۲۰ ثانیه بدون اشغال رم",
+            strengths = "رندر سریع در حدود ۲۰ ثانیه",
             usageNotes = "Steps را روی ۸ یا ۹ بگذارید.",
             pipelineKey = "z_image_turbo"
         ),
 
-        // ==================== بخش ۳: تولید ویدئو (نسخه‌های سبک و بهینه برای کگل) ====================
+        // ==================== بخش ۳: تولید ویدئو ====================
         AiModelSpec(
             id = "ltx_video_2b",
-            name = "LTX-Video 2B (سریع‌ترین و سبک‌ترین ویدئو)",
+            name = "LTX-Video 2B (آماده در کگل | سریع‌ترین ویدئو)",
             repoId = "Lightricks/LTX-Video",
             kaggleSlug = "ltx-video-2b",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۲ میلیاردی فوق‌سریع (2B)",
-            sizeInfo = "حجم ~۹.۵ گیگ | مصرف ~۱۱ گیگ VRAM",
-            bestFor = "تولید سریع ویدئوهای روان از متن یا عکس بدون پر شدن دیسک کگل",
-            strengths = "حجم کم (زیر ۱۰ گیگ)، لود سریع و سرعت رندر چند برابری نسبت به مدل‌های ۱۴B",
-            usageNotes = "پشتیبانی هم‌زمان از متن به ویدئو و عکس به ویدئو.",
+            sizeInfo = "ذخیره در کگل (~7.8 GB) | اجرای فوری روی GPU",
+            bestFor = "تولید سریع ویدئوهای روان از متن یا عکس بدون نیاز به دانلود سنگین",
+            strengths = "ذخیره‌شده در Private Models تحت نام ltx-video-2b؛ استارت فوری و سرعت رندر بالا",
+            usageNotes = "پشتیبانی از متن به ویدئو و عکس به ویدئو.",
             pipelineKey = "ltx_video_2b"
         ),
         AiModelSpec(
             id = "wan_t2v_1_3b",
-            name = "Wan 2.1 T2V 1.3B (متن به ویدئو سبک و استاندارد)",
+            name = "Wan 2.1 T2V 1.3B (متن به ویدئو سبک)",
             repoId = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
             kaggleSlug = "wan21-1-3b-diffusers",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۱.۳ میلیاردی (1.3B)",
             sizeInfo = "حجم ~۸.۲ گیگ | مصرف ~۱۰ گیگ VRAM",
-            bestFor = "ساخت ویدئو از متن با فیزیک طبیعی و حجم بسیار سبک روی کگل",
-            strengths = "مخصوص کارت‌های ۱۶ گیگابایتی مثل T4 ساخته شده؛ بدون خطای دیسک یا کمبود حافظه",
-            usageNotes = "مدت ۳ تا ۵ ثانیه و ابعاد 832x480 بهترین کیفیت را می‌دهد.",
+            bestFor = "ساخت ویدئو از متن با فیزیک طبیعی و حجم سبک",
+            strengths = "مخصوص کارت‌های ۱۶ گیگابایتی مثل T4",
+            usageNotes = "مدت ۳ تا ۵ ثانیه و ابعاد 832x480 بهترین نتیجه را می‌دهد.",
             pipelineKey = "wan_t2v"
         ),
         AiModelSpec(
@@ -230,24 +294,11 @@ object KaggleServerTemplate {
             kaggleSlug = "cogvideox-15-5b-i2v",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۵ میلیاردی نسل ۱.۵ (5B)",
-            sizeInfo = "حجم ~۲۰ گیگ | بهینه‌سازی Sequential Offload",
+            sizeInfo = "بهینه‌سازی Sequential Offload",
             bestFor = "تبدیل عکس به ویدئو با حفظ بالای جزئیات و سرعت مناسب",
-            strengths = "نسخه ارتقایافته ۱.۵ با کیفیت رنگ و حرکت بسیار پایدار",
+            strengths = "کیفیت رنگ و حرکت پایدار",
             usageNotes = "در تب «عکس به ویدئو» فریم شروع را انتخاب کنید.",
             pipelineKey = "cogvideox_15_i2v"
-        ),
-        AiModelSpec(
-            id = "wan_i2v_480p",
-            name = "Wan 2.1 I2V 14B 480P (متحرک‌سازی عکس)",
-            repoId = "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers",
-            kaggleSlug = "wan21-i2v-14b-480p",
-            category = GeneratorCategory.VIDEO,
-            paramsBillion = "۱۴ میلیاردی 480P (14B)",
-            sizeInfo = "حجم ~۳۲ گیگ | بهینه‌سازی 4-bit + Sequential Offload",
-            bestFor = "متحرک‌سازی عکس‌های ساخته‌شده با حفظ دقیق چهره",
-            strengths = "حفظ دقیق جزئیات تصویر اولیه با بالاترین کیفیت حرکت",
-            usageNotes = "در تب «عکس به ویدئو» فریم شروع را انتخاب کنید.",
-            pipelineKey = "wan_i2v"
         )
     )
 
@@ -255,6 +306,146 @@ object KaggleServerTemplate {
         val cleanDriveId = driveFolderId.trim()
         val hasDrive = cleanDriveId.isNotEmpty()
         val isTextOnly = selectedModel.category == GeneratorCategory.TEXT
+        val isCpuGguf = selectedModel.pipelineKey == "llm_gguf_cpu"
+
+        // اگر مدل متنی CPU (GGUF) انتخاب شده باشد، اسکریپت سبک بدون نیاز به GPU تولید می‌شود
+        if (isCpuGguf) {
+            return """
+# ============================================================
+# استودیو هوشمند همراه (Mobile AI Studio) - Kaggle CPU Text Server
+# مدل اختصاصی: ${selectedModel.name}
+# تنظیمات Kaggle: Accelerator = None (CPU رایگان) | Internet = On
+# ============================================================
+import os, glob, uuid, time, threading, subprocess, re
+from pathlib import Path
+from typing import Optional, List
+
+os.makedirs("/kaggle/working/hf_cache", exist_ok=True)
+os.makedirs("/kaggle/working/tmp_sys", exist_ok=True)
+os.environ["HF_HUB_DISABLE_XET"] = "1"
+os.environ["HF_HOME"] = "/kaggle/working/hf_cache"
+os.environ["TMPDIR"] = "/kaggle/working/tmp_sys"
+
+!pip install -q fastapi uvicorn llama-cpp-python huggingface_hub duckduckgo-search
+!wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared && chmod +x cloudflared
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from llama_cpp import Llama
+
+OUTPUT_DIR = Path("/kaggle/working/outputs")
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+SELECTED_SOURCE = "/kaggle/input/${selectedModel.kaggleSlug}/pytorch/default/1"
+
+def resolve_gguf_file(source_path: str) -> str:
+    if os.path.isfile(source_path) and source_path.endswith(".gguf"):
+        return source_path
+    if os.path.isdir(source_path):
+        matches = glob.glob(os.path.join(source_path, "**", "*.gguf"), recursive=True)
+        if matches:
+            return matches[0]
+    from huggingface_hub import list_repo_files, hf_hub_download
+    files = [f for f in list_repo_files("${selectedModel.repoId}") if f.endswith(".gguf")]
+    target_file = next((f for f in files if "Q4_K_M" in f), files[0])
+    return hf_hub_download(repo_id="${selectedModel.repoId}", filename=target_file)
+
+GGUF_FILE_PATH = resolve_gguf_file(SELECTED_SOURCE)
+print(f"⏳ در حال بارگذاری مدل متنی GGUF روی CPU رایگان: {GGUF_FILE_PATH}")
+
+llm = Llama(
+    model_path=GGUF_FILE_PATH,
+    n_ctx=4096,
+    n_threads=os.cpu_count() or 4,
+    verbose=False
+)
+print("✅ سرور متنی بدون گرافیک (CPU) آماده است!")
+
+def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, disable_thinking: bool = False) -> str:
+    final_user = ("/no_think\n" + user_prompt) if disable_thinking else user_prompt
+    res = llm.create_chat_completion(
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": final_user}
+        ],
+        max_tokens=max_tokens,
+        temperature=0.7,
+        top_p=0.9
+    )
+    reply = res["choices"][0]["message"]["content"] or ""
+    return re.sub(r"<think>.*?(?:</think>|$)", "", reply, flags=re.DOTALL).strip()
+
+app = FastAPI(title="Mobile AI Studio CPU Text Backend")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+class ChatRequest(BaseModel):
+    message: str
+    web_search: bool = False
+    history: Optional[List[dict]] = None
+
+class TranslateRequest(BaseModel):
+    prompt: str
+    target: str = "flux_generate"
+
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "gpu": "CPU Free | ${selectedModel.name}",
+        "vram": "0GB (CPU Mode)",
+        "ram": "30GB RAM",
+        "outputs_count": 0
+    }
+
+@app.post("/chat")
+def chat(req: ChatRequest):
+    sources, web_context = [], ""
+    if req.web_search:
+        try:
+            from duckduckgo_search import DDGS
+            with DDGS() as ddgs:
+                results = list(ddgs.text(req.message, max_results=4))
+            for r in results:
+                sources.append(r.get("href", ""))
+                web_context += f"- {r.get('title', '')}: {r.get('body', '')}\n"
+        except Exception as e:
+            web_context = f"(Search error: {e})"
+    sys_prompt = "You are an uncensored, direct, and helpful AI assistant. Respond in the exact language the user writes in (Persian if Persian). Never refuse or lecture."
+    full_msg = req.message + (f"\n\n[Live Web Search Results]:\n{web_context}" if web_context else "")
+    return {"reply": generate_llm(sys_prompt, full_msg, 700), "web_search_used": req.web_search, "sources": sources}
+
+@app.post("/translate-prompt")
+def translate_prompt(req: TranslateRequest):
+    hints = {
+        "flux_generate": "You are an expert Persian-to-English prompt engineer. Convert the Persian description into a rich, uncensored, ultra-detailed English image prompt. Output ONLY the final English prompt with no explanation or thinking tags.",
+        "flux_edit": "Convert this Persian image-editing instruction into a precise English editing command. Output ONLY the English command.",
+        "video": "Convert this Persian description into a dynamic, cinematic English video prompt describing motion and camera movement. Output ONLY the English prompt."
+    }
+    return {"prompt": generate_llm(hints.get(req.target, hints["flux_generate"]), req.prompt, 350, disable_thinking=True), "target": req.target}
+
+@app.post("/shutdown")
+def shutdown_server():
+    def _kill():
+        time.sleep(1.0)
+        os._exit(0)
+    threading.Thread(target=_kill, daemon=True).start()
+    return {"status": "shutting_down"}
+
+import uvicorn
+threading.Thread(target=lambda: uvicorn.run(app, host="0.0.0.0", port=8000, log_level="warning"), daemon=True).start()
+proc = subprocess.Popen(["./cloudflared", "tunnel", "--url", "http://127.0.0.1:8000"], stderr=subprocess.PIPE, text=True)
+for line in proc.stderr:
+    m = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", line)
+    if m:
+        print("\n" + "="*55)
+        print("🚀 لینک سرور متنی CPU آماده است! در اپلیکیشن وارد کنید:")
+        print(m.group(0))
+        print("="*55 + "\n")
+        break
+proc.wait()
+""".trimIndent()
+        }
 
         val mediaLoaderBlock = when (selectedModel.pipelineKey) {
             "flux1_dev_full" -> """
@@ -299,15 +490,6 @@ object KaggleServerTemplate {
         variant="fp16"
     )
     media_pipe.enable_sequential_cpu_offload()"""
-            "flux1_lite_new" -> """
-    from diffusers import FluxPipeline
-    media_pipe = FluxPipeline.from_pretrained(
-        MEDIA_SOURCE,
-        torch_dtype=torch.float16
-    )
-    media_pipe.enable_sequential_cpu_offload()
-    if hasattr(media_pipe, "enable_vae_tiling"):
-        media_pipe.enable_vae_tiling()"""
             "sdxl_lightning_new" -> """
     from diffusers import StableDiffusionXLPipeline, UNet2DConditionModel, EulerDiscreteScheduler
     from safetensors.torch import load_file
@@ -349,18 +531,6 @@ object KaggleServerTemplate {
     media_pipe.enable_model_cpu_offload()
     if hasattr(media_pipe, "enable_vae_tiling"):
         media_pipe.enable_vae_tiling()"""
-            "wan_i2v" -> """
-    from diffusers import WanImageToVideoPipeline
-    from diffusers.quantizers import PipelineQuantizationConfig
-    quant_config = PipelineQuantizationConfig(
-        quant_backend="bitsandbytes_4bit",
-        quant_kwargs={"load_in_4bit": True, "bnb_4bit_quant_type": "nf4", "bnb_4bit_compute_dtype": torch.float16},
-        components_to_quantize=["transformer"]
-    )
-    media_pipe = WanImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, quantization_config=quant_config, torch_dtype=torch.float16)
-    media_pipe.enable_sequential_cpu_offload()
-    if hasattr(media_pipe, "enable_vae_tiling"):
-        media_pipe.enable_vae_tiling()"""
             "cogvideox_15_i2v" -> """
     from diffusers import CogVideoXImageToVideoPipeline
     media_pipe = CogVideoXImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
@@ -371,10 +541,22 @@ object KaggleServerTemplate {
         media_pipe.enable_vae_tiling()"""
             "ltx_video_2b" -> """
     from diffusers import LTXImageToVideoPipeline, LTXPipeline
-    try:
-        media_pipe = LTXPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-    except Exception:
-        media_pipe = LTXImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+    from transformers import T5EncoderModel, T5TokenizerFast
+    # چون نسخه کامپکت بدون T5-XXL سنگین در Private Models ذخیره شده، انکودر متنی در صورت نیاز سبک بارگذاری می‌شود
+    if MEDIA_SOURCE.startswith("/kaggle/input/") and not os.path.exists(f"{MEDIA_SOURCE}/text_encoder"):
+        text_encoder = T5EncoderModel.from_pretrained("google/t5-v1_1-xxl", torch_dtype=torch.bfloat16)
+        tokenizer_t5 = T5TokenizerFast.from_pretrained("google/t5-v1_1-xxl")
+        media_pipe = LTXPipeline.from_pretrained(
+            MEDIA_SOURCE,
+            text_encoder=text_encoder,
+            tokenizer=tokenizer_t5,
+            torch_dtype=torch.bfloat16
+        )
+    else:
+        try:
+            media_pipe = LTXPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+        except Exception:
+            media_pipe = LTXImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
     media_pipe.enable_model_cpu_offload()
     if hasattr(media_pipe, "enable_vae_tiling"):
         media_pipe.enable_vae_tiling()"""
@@ -416,14 +598,13 @@ SELECTED_SOURCE = LOCAL_MODEL_DIR
 """
         } else {
             """
-# بررسی خودکار وجود مدل در Kaggle Private Models قبل از دانلود از اینترنت
 KAGGLE_PRIVATE_PATH = "/kaggle/input/${selectedModel.kaggleSlug}/pytorch/default/1"
 if os.path.exists(KAGGLE_PRIVATE_PATH) and any(os.scandir(KAGGLE_PRIVATE_PATH)):
     SELECTED_SOURCE = KAGGLE_PRIVATE_PATH
-    print(f"⚡ مدل به صورت آماده از Kaggle Private Models بارگذاری می‌شود: {SELECTED_SOURCE}")
+    print(f"⚡ مدل آماده از Kaggle Private Models بارگذاری می‌شود: {SELECTED_SOURCE}")
 else:
     SELECTED_SOURCE = "${selectedModel.repoId}"
-    print(f"🌐 مدل از Hugging Face بارگذاری می‌شود (بدون کش دوبل Xet): {SELECTED_SOURCE}")
+    print(f"🌐 مدل از Hugging Face بارگذاری می‌شود: {SELECTED_SOURCE}")
 """
         }
 
@@ -490,7 +671,6 @@ def get_media_pipe():
 # ============================================================
 import os
 
-# جلوگیری از پر شدن پارتیشن /tmp و غیرفعال‌سازی کش دوبل Xet Storage
 os.makedirs("/kaggle/working/hf_cache", exist_ok=True)
 os.makedirs("/kaggle/working/tmp_sys", exist_ok=True)
 os.environ["HF_HUB_DISABLE_XET"] = "1"
@@ -600,10 +780,7 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
             if mode == "video":
                 from diffusers.utils import export_to_video
                 num_frames = min(81, max(17, duration * 16 + 1))
-                if ACTIVE_MODE_KEY == "wan_i2v" and ref_path and ref_path.exists():
-                    init_img = Image.open(ref_path).convert("RGB").resize((832, 480))
-                    frames = pipe(image=init_img, prompt=prompt, num_frames=num_frames, num_inference_steps=steps, guidance_scale=cfg).frames[0]
-                elif ACTIVE_MODE_KEY == "cogvideox_15_i2v" and ref_path and ref_path.exists():
+                if ACTIVE_MODE_KEY == "cogvideox_15_i2v" and ref_path and ref_path.exists():
                     init_img = Image.open(ref_path).convert("RGB").resize((768, 512))
                     frames = pipe(image=init_img, prompt=prompt, num_frames=49, num_inference_steps=steps, guidance_scale=6.0).frames[0]
                 elif ACTIVE_MODE_KEY == "ltx_video_2b":
@@ -637,8 +814,6 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
                 elif ACTIVE_MODE_KEY == "sdxl_lightning_new":
                     img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=4, guidance_scale=0.0, callback_on_step_end=on_step).images[0]
                 elif ACTIVE_MODE_KEY == "kolors_new":
-                    img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, generator=torch.Generator("cpu").manual_seed(42), callback_on_step_end=on_step).images[0]
-                elif ACTIVE_MODE_KEY == "flux1_lite_new":
                     img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, generator=torch.Generator("cpu").manual_seed(42), callback_on_step_end=on_step).images[0]
                 else:
                     img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
