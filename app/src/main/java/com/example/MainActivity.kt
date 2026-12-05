@@ -173,6 +173,12 @@ fun MobileAIStudioApp(
                             StudioTab.HOME -> HomeScreen(
                                 healthInfo = state.healthInfo,
                                 bridgeIdea = state.bridgePersianIdea,
+                                textConnectionStatus = state.textConnectionStatus,
+                                imageConnectionStatus = state.imageConnectionStatus,
+                                videoConnectionStatus = state.videoConnectionStatus,
+                                connectionMessage = state.connectionMessage,
+                                onLaunchRemoteModel = viewModel::launchRemoteModel,
+                                onStopRemoteCategory = viewModel::stopRemoteCategory,
                                 onBridgeIdeaChange = viewModel::updateBridgeIdea,
                                 onOpenChat = { viewModel.selectTab(StudioTab.CHAT) },
                                 onOpenImage = { viewModel.selectTab(StudioTab.IMAGE) },
