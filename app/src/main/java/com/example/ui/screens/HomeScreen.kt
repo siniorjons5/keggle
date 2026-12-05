@@ -19,20 +19,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Info
@@ -40,13 +38,16 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -72,13 +73,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AiModelSpec
+import com.example.data.ConnectionStatus
 import com.example.data.GeneratorCategory
 import com.example.data.HealthInfo
 import com.example.data.KaggleServerTemplate
@@ -100,6 +101,12 @@ import com.example.ui.theme.StudioTextSecondary
 fun HomeScreen(
     healthInfo: HealthInfo,
     bridgeIdea: String,
+    textConnectionStatus: ConnectionStatus,
+    imageConnectionStatus: ConnectionStatus,
+    videoConnectionStatus: ConnectionStatus,
+    connectionMessage: String?,
+    onLaunchRemoteModel: (AiModelSpec, String) -> Unit,
+    onStopRemoteCategory: (GeneratorCategory) -> Unit,
     onBridgeIdeaChange: (String) -> Unit,
     onOpenChat: () -> Unit,
     onOpenImage: () -> Unit,
@@ -112,7 +119,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
 
-    var selectedCategory by remember { mutableStateOf(GeneratorCategory.TEXT) }
+    var selectedCategory by remember { mutableStateOf(GeneratorCategory.IMAGE) }
     val modelsInCategory = remember(selectedCategory) {
         KaggleServerTemplate.ALL_MODELS.filter { it.category == selectedCategory }
     }
@@ -120,7 +127,14 @@ fun HomeScreen(
         mutableStateOf(modelsInCategory.first())
     }
     var driveFolderIdInput by remember { mutableStateOf("") }
-    var generatedPythonCode by remember { mutableStateOf("") }
+
+    val activeStatusForCategory = when (selectedCategory) {
+        GeneratorCategory.TEXT -> textConnectionStatus
+        GeneratorCategory.IMAGE -> imageConnectionStatus
+        GeneratorCategory.VIDEO -> videoConnectionStatus
+    }
+    val isCategoryBusy = activeStatusForCategory == ConnectionStatus.CHECKING
+    val isCategoryConnected = activeStatusForCategory == ConnectionStatus.CONNECTED
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -214,7 +228,7 @@ fun HomeScreen(
             }
         }
 
-        // 2. بخش جدید: ژنراتور هوشمند کد پایتون اولیه Kaggle (۳ بخش: متن / عکس / ویدئو)
+        // 2. کنترل از راه دور و استارت خودکار سرورهای Kaggle (Zero-Touch)
         item {
             StudioCard(
                 borderColor = StudioEmerald.copy(alpha = 0.55f)
@@ -237,14 +251,14 @@ fun HomeScreen(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "ساخت کد پایتون اولیه سرور Kaggle",
+                            text = "کنترل خودکار سرور Kaggle (بدون خروج از اپ)",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = StudioTextPrimary
                         )
                         Text(
-                            text = "بخش و هوش مصنوعی دلخواه را انتخاب کنید تا کد اختصاصی ساخته شود",
+                            text = "مدل دلخواه را انتخاب و مستقیماً روی کگل استارت یا متوقف کنید",
                             style = MaterialTheme.typography.bodySmall,
                             color = StudioTextSecondary
                         )
@@ -259,19 +273,29 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val tabs = listOf(
-                        Triple(GeneratorCategory.TEXT, "کار با متن", StudioBlue),
-                        Triple(GeneratorCategory.IMAGE, "کار با عکس", StudioEmerald),
-                        Triple(GeneratorCategory.VIDEO, "تولید ویدئو", StudioPurple)
+                        Triple(GeneratorCategory.TEXT, "کار با متن", textConnectionStatus),
+                        Triple(GeneratorCategory.IMAGE, "کار با عکس", imageConnectionStatus),
+                        Triple(GeneratorCategory.VIDEO, "تولید ویدئو", videoConnectionStatus)
                     )
-                    tabs.forEach { (cat, label, color) ->
+                    tabs.forEach { (cat, label, status) ->
                         val isSelected = selectedCategory == cat
+                        val color = when (cat) {
+                            GeneratorCategory.TEXT -> StudioBlue
+                            GeneratorCategory.IMAGE -> StudioEmerald
+                            GeneratorCategory.VIDEO -> StudioPurple
+                        }
+                        val statusDot = when (status) {
+                            ConnectionStatus.CONNECTED -> "🟢 "
+                            ConnectionStatus.CHECKING -> "🟡 "
+                            ConnectionStatus.DISCONNECTED -> ""
+                        }
+
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
                                     selectedCategory = cat
-                                    generatedPythonCode = ""
                                 },
                             shape = RoundedCornerShape(12.dp),
                             color = if (isSelected) color.copy(alpha = 0.22f) else StudioSurfaceInput,
@@ -285,7 +309,7 @@ fun HomeScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = label,
+                                    text = "$statusDot$label",
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     ),
@@ -299,6 +323,53 @@ fun HomeScreen(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
+
+                // نوار وضعیت زنده سرور انتخاب‌شده
+                if (isCategoryBusy || isCategoryConnected || !connectionMessage.isNullOrBlank()) {
+                    val bannerColor = when {
+                        isCategoryConnected -> StudioEmerald
+                        isCategoryBusy -> StudioAmber
+                        else -> StudioBlue
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = bannerColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, bannerColor.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (isCategoryBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = bannerColor
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isCategoryConnected) Icons.Rounded.CloudDone else Icons.Rounded.CloudSync,
+                                    contentDescription = null,
+                                    tint = bannerColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Text(
+                                text = connectionMessage ?: if (isCategoryConnected) {
+                                    "سرور بخش ${selectedCategory.title} آنلاین و آماده استفاده است."
+                                } else {
+                                    "در حال راه‌اندازی نوت‌بوک روی کگل..."
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = StudioTextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
 
                 // لیست هوش مصنوعی‌های این بخش با مشخصات کامل کنار هر مدل
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -315,7 +386,6 @@ fun HomeScreen(
                             accentColor = accentColor,
                             onSelect = {
                                 selectedModel = model
-                                generatedPythonCode = ""
                             }
                         )
                     }
@@ -366,7 +436,7 @@ fun HomeScreen(
                     singleLine = true,
                     label = {
                         Text(
-                            text = "آیدی فولدر مدل در Google Drive (اختیاری - خالی بماند از HuggingFace می‌گیرد)",
+                            text = "آیدی فولدر در Google Drive (اختیاری - مدل‌های Private خودکار مانت می‌شوند)",
                             style = MaterialTheme.typography.labelSmall
                         )
                     },
@@ -390,85 +460,120 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // دکمه ۱: ایجاد کد پایتون
+                // دکمه اصلی ۱: استارت مستقیم و خودکار روی کگل
                 Button(
                     onClick = {
-                        generatedPythonCode = KaggleServerTemplate.buildPythonScript(
-                            selectedModel = selectedModel,
-                            driveFolderId = driveFolderIdInput
-                        )
-                        Toast.makeText(
-                            context,
-                            "کد پایتون برای ${selectedModel.name} ساخته شد",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        onLaunchRemoteModel(selectedModel, driveFolderIdInput)
                     },
+                    enabled = !isCategoryBusy,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = StudioEmerald,
-                        contentColor = Color(0xFF042018)
+                        contentColor = Color(0xFF042018),
+                        disabledContainerColor = StudioEmerald.copy(alpha = 0.35f)
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(50.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Code,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "ایجاد کد پایتون (${selectedModel.name.substringBefore("(").trim()})",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (isCategoryBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = Color(0xFF042018)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "در حال استارت و اتصال خودکار...",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "استارت مستقیم ${selectedModel.name.substringBefore("(").trim()} روی کگل",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // دکمه ۲: توقف فوری سرور و آزادسازی سهمیه ۳۰ ساعته GPU
+                if (isCategoryConnected || isCategoryBusy) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            onStopRemoteCategory(selectedCategory)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFDC2626),
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.StopCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "توقف فوری سرور ${selectedCategory.title} (حفظ سهمیه GPU)",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // ردیف دکمه ۲ (کپی کد پایتون) و دکمه ۳ (باز کردن صفحه کگل)
+                // دکمه‌های پشتیبان (کپی دستی کد یا باز کردن مرورگر در صورت نیاز)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
                         onClick = {
-                            val codeToCopy = generatedPythonCode.ifBlank {
-                                KaggleServerTemplate.buildPythonScript(selectedModel, driveFolderIdInput).also {
-                                    generatedPythonCode = it
-                                }
-                            }
+                            val codeToCopy = KaggleServerTemplate.buildPythonScript(
+                                selectedModel = selectedModel,
+                                driveFolderId = driveFolderIdInput
+                            )
                             clipboardManager.setText(AnnotatedString(codeToCopy))
                             Toast.makeText(
                                 context,
-                                "کد پایتون کامل در کلیپ‌بورد کپی شد!",
+                                "کد پایتون در کلیپ‌بورد کپی شد",
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
-                        border = BorderStroke(1.dp, StudioBlue),
+                        border = BorderStroke(1.dp, StudioBlue.copy(alpha = 0.6f)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(42.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
                             contentDescription = null,
                             tint = StudioBlue,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "کپی کد پایتون",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = "کپی کد (پشتیبان)",
+                            style = MaterialTheme.typography.labelMedium,
                             color = StudioBlue,
                             maxLines = 1
                         )
                     }
 
-                    Button(
+                    OutlinedButton(
                         onClick = {
                             runCatching {
                                 val intent = Intent(
@@ -484,55 +589,25 @@ fun HomeScreen(
                                 ).show()
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioBlue,
-                            contentColor = Color.White
-                        ),
+                        border = BorderStroke(1.dp, StudioBorder),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(42.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.OpenInBrowser,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            tint = StudioTextSecondary,
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "باز کردن صفحه کگل",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = "پنل کگل",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = StudioTextSecondary,
                             maxLines = 1
                         )
-                    }
-                }
-
-                // پیش‌نمایش کد ساخته شده در صورت زدن دکمه ایجاد کد
-                if (generatedPythonCode.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF070A0F),
-                        border = BorderStroke(1.dp, StudioBorder)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .padding(10.dp)
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            Text(
-                                text = generatedPythonCode,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    lineHeight = 15.sp
-                                ),
-                                color = StudioEmerald
-                            )
-                        }
                     }
                 }
             }
