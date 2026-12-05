@@ -800,6 +800,14 @@ def get_output_file(filename: str):
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(safe_path)
 
+@app.post("/shutdown")
+def shutdown_server():
+    def _kill():
+        time.sleep(1.0)
+        os._exit(0)
+    threading.Thread(target=_kill, daemon=True).start()
+    return {"status": "shutting_down"}
+
 import uvicorn
 threading.Thread(target=lambda: uvicorn.run(app, host="0.0.0.0", port=8000, log_level="warning"), daemon=True).start()
 proc = subprocess.Popen(["./cloudflared", "tunnel", "--url", "http://127.0.0.1:8000"], stderr=subprocess.PIPE, text=True)
