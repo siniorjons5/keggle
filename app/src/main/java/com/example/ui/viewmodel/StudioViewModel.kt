@@ -382,13 +382,17 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(imageMaxDim = dim) }
     }
 
+    fun updateImageAspectRatio(ratio: String) {
+        _uiState.update { it.copy(imageAspectRatio = ratio) }
+    }
+
     fun updateImageSteps(steps: Int) {
         _uiState.update { it.copy(imageSteps = steps.coerceIn(4, 50)) }
     }
 
     fun updateImageCfg(cfg: Float) {
         val rounded = (cfg * 10f).toInt() / 10f
-        _uiState.update { it.copy(imageCfg = rounded.coerceIn(1.0f, 12.0f)) }
+        _uiState.update { it.copy(imageCfg = rounded.coerceIn(0.0f, 12.0f)) }
     }
 
     fun onEditImagePicked(uri: Uri) {
@@ -472,6 +476,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 maxDim = state.imageMaxDim,
                 steps = state.imageSteps,
                 cfg = state.imageCfg,
+                aspectRatio = state.imageAspectRatio,
                 imageBytes = if (isEdit) state.editReferenceImage?.bytes else null,
                 imageFileName = state.editReferenceImage?.fileName ?: "edit_input.jpg"
             )
