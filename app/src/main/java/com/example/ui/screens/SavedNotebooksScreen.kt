@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -24,16 +23,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AiModelSpec
+import com.example.data.KaggleServerTemplate
 import org.json.JSONArray
 import org.json.JSONObject
 
 data class SavedNotebookItem(
     val id: String,
+    val modelId: String,
     val title: String,
     val url: String
 )
 
-private object NotebookStorage {
+object NotebookStorage {
     private const val PREF_NAME = "kaggle_saved_notebooks_pref"
     private const val KEY_LIST = "notebooks_json"
 
@@ -47,6 +49,7 @@ private object NotebookStorage {
             list.add(
                 SavedNotebookItem(
                     id = obj.optString("id"),
+                    modelId = obj.optString("modelId", ""),
                     title = obj.optString("title"),
                     url = obj.optString("url")
                 )
@@ -55,11 +58,16 @@ private object NotebookStorage {
         return list
     }
 
+    fun findUrlForModel(context: Context, modelId: String): String? {
+        return load(context).firstOrNull { it.modelId == modelId }?.url
+    }
+
     fun save(context: Context, items: List<SavedNotebookItem>) {
         val arr = JSONArray()
         items.forEach { item ->
             arr.put(JSONObject().apply {
                 put("id", item.id)
+                put("modelId", item.modelId)
                 put("title", item.title)
                 put("url", item.url)
             })
@@ -71,11 +79,14 @@ private object NotebookStorage {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedNotebooksScreen() {
     val context = LocalContext.current
     var notebooks by remember { mutableStateOf(NotebookStorage.load(context)) }
-    var aiNameInput by remember { mutableStateOf("") }
+    val allModels = remember { KaggleServerTemplate.ALL_MODELS }
+    var selectedModel by remember { mutableStateOf<AiModelSpec>(allModels.first()) }
+    var dropdownExpanded by remember { mutableStateOf(false) }
     var notebookUrlInput by remember { mutableStateOf("") }
 
     Surface(
@@ -88,7 +99,6 @@ fun SavedNotebooksScreen() {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // هدر صفحه
             item {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -109,14 +119,13 @@ fun SavedNotebooksScreen() {
                     )
                 }
                 Text(
-                    text = "آدرس نوت‌بوک هر هوش مصنوعی یا اکانت را یک بار ذخیره کنید تا در مراجعات بعدی بدون نیاز به ساخت کد، مستقیم باز و اجرا شود.",
+                    text = "موتور هوش مصنوعی را از لیست انتخاب کنید و لینک نوت‌بوک آن را ذخیره کنید تا در صفحه تولید عکس با یک کلیک باز شود.",
                     color = Color.LightGray,
                     fontSize = 12.sp,
                     lineHeight = 18.sp
                 )
             }
 
-            // کارت افزودن نوت‌بوک جدید
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -129,14 +138,51 @@ fun SavedNotebooksScreen() {
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedTextField(
-                            value = aiNameInput,
-                            onValueChange = { aiNameInput = it },
-                            label = { Text("نام هوش مصنوعی (مثلاً: Gemma-4 اکانت ۱)", fontSize = 12.sp) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
-                        )
+                        ExposedDropdownMenuBox(
+                            expanded = dropdownExpanded,
+                            onExpandedChange = { dropdownExpanded = !dropdownExpanded }
+                        ) {
+                            OutlinedTextField(
+                                value = selectedModel.name,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("انتخاب موتور هوش مصنوعی از لیست", fontSize = 12.sp) },
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded)
+                                },
+                                modifier = Modifier
+                                    .menuAnchor()
+                                    .fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            ExposedDropdownMenu(
+                                expanded = dropdownExpanded,
+                                onDismissRequest = { dropdownExpanded = false }
+                            ) {
+                                allModels.forEach { model ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(
+                                                    text = model.name,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp
+                                                )
+                                                Text(
+                                                    text = "${model.category.title} • ${model.paramsBillion}",
+                                                    fontSize = 11.sp,
+                                                    color = Color.Gray
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            selectedModel = model
+                                            dropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
 
                         OutlinedTextField(
                             value = notebookUrlInput,
@@ -149,40 +195,39 @@ fun SavedNotebooksScreen() {
 
                         Button(
                             onClick = {
-                                val cleanName = aiNameInput.trim()
                                 var cleanUrl = notebookUrlInput.trim()
-                                if (cleanName.isNotEmpty() && cleanUrl.isNotEmpty()) {
+                                if (cleanUrl.isNotEmpty()) {
                                     if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
                                         cleanUrl = "https://$cleanUrl"
                                     }
+                                    val filtered = notebooks.filterNot { it.modelId == selectedModel.id }
                                     val updated = listOf(
                                         SavedNotebookItem(
                                             id = System.currentTimeMillis().toString(),
-                                            title = cleanName,
+                                            modelId = selectedModel.id,
+                                            title = selectedModel.name,
                                             url = cleanUrl
                                         )
-                                    ) + notebooks
+                                    ) + filtered
                                     notebooks = updated
                                     NotebookStorage.save(context, updated)
-                                    aiNameInput = ""
                                     notebookUrlInput = ""
-                                    Toast.makeText(context, "نوت‌بوک ذخیره شد", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "نوت‌بوک برای ${selectedModel.name} ذخیره شد", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            enabled = aiNameInput.isNotBlank() && notebookUrlInput.isNotBlank(),
+                            enabled = notebookUrlInput.isNotBlank(),
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("ذخیره نوت‌بوک", fontWeight = FontWeight.Bold)
+                            Text("ذخیره نوت‌بوک برای این موتور", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
-            // لیست نوت‌بوک‌های ذخیره‌شده
             if (notebooks.isEmpty()) {
                 item {
                     Box(
