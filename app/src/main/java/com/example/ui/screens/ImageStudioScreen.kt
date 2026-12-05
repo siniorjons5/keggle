@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,9 +30,12 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
@@ -42,20 +47,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -63,8 +73,11 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.ActiveJobState
+import com.example.data.AiModelSpec
+import com.example.data.GeneratorCategory
 import com.example.data.ImageSubTab
 import com.example.data.JobPhase
+import com.example.data.KaggleServerTemplate
 import com.example.data.PickedImage
 import com.example.ui.components.JobProgressCard
 import com.example.ui.components.StudioBadge
@@ -78,11 +91,89 @@ import com.example.ui.theme.StudioBorderBright
 import com.example.ui.theme.StudioEmerald
 import com.example.ui.theme.StudioPurple
 import com.example.ui.theme.StudioSurface
-import com.example.ui.theme.StudioSurfaceElevated
 import com.example.ui.theme.StudioSurfaceInput
 import com.example.ui.theme.StudioTextPrimary
 import com.example.ui.theme.StudioTextSecondary
-import kotlin.math.roundToInt
+
+enum class QualityPreset(val label: String, val stepMultiplier: Float, val promptTag: String) {
+    Q_2K("2K", 0.8f, "high resolution, sharp focus, 2k"),
+    Q_4K("4K", 1.0f, "ultra detailed, photorealistic, crisp textures, 4k"),
+    Q_8K("8K", 1.25f, "masterpiece, 8k uhd, hyper-detailed, studio lighting, raw photo")
+}
+
+private data class EngineProfile(
+    val supportedDims: List<Int>,
+    val defaultDim: Int,
+    val baseSteps: Int,
+    val defaultCfg: Float,
+    val isEditEngine: Boolean
+)
+
+private fun getEngineProfile(pipelineKey: String): EngineProfile = when (pipelineKey) {
+    "sdxl_lightning_new" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280, 1536),
+        defaultDim = 1024,
+        baseSteps = 4,
+        defaultCfg = 0.0f,
+        isEditEngine = false
+    )
+    "playground_v25_new" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280, 1536),
+        defaultDim = 1024,
+        baseSteps = 25,
+        defaultCfg = 3.0f,
+        isEditEngine = false
+    )
+    "kolors_new" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280),
+        defaultDim = 1024,
+        baseSteps = 25,
+        defaultCfg = 5.0f,
+        isEditEngine = false
+    )
+    "flux1_lite_new", "flux1_dev_full" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280),
+        defaultDim = 1024,
+        baseSteps = 24,
+        defaultCfg = 3.5f,
+        isEditEngine = false
+    )
+    "z_image_turbo", "flux2_klein" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280),
+        defaultDim = 1024,
+        baseSteps = 8,
+        defaultCfg = 1.5f,
+        isEditEngine = false
+    )
+    "qwen_image_20b" -> EngineProfile(
+        supportedDims = listOf(768, 896, 1024),
+        defaultDim = 1024,
+        baseSteps = 25,
+        defaultCfg = 4.0f,
+        isEditEngine = false
+    )
+    "omnigen_edit_new" -> EngineProfile(
+        supportedDims = listOf(512, 768, 896),
+        defaultDim = 768,
+        baseSteps = 25,
+        defaultCfg = 2.5f,
+        isEditEngine = true
+    )
+    "flux1_kontext", "qwen_image_edit_20b" -> EngineProfile(
+        supportedDims = listOf(768, 896, 1024),
+        defaultDim = 1024,
+        baseSteps = 20,
+        defaultCfg = 2.5f,
+        isEditEngine = true
+    )
+    else -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280),
+        defaultDim = 1024,
+        baseSteps = 20,
+        defaultCfg = 3.5f,
+        isEditEngine = false
+    )
+}
 
 @Composable
 fun ImageStudioScreen(
@@ -111,8 +202,13 @@ fun ImageStudioScreen(
     onDownloadImage: (String, String) -> Unit,
     onSendToEdit: (String) -> Unit,
     onSendToVideo: (String) -> Unit,
+    aspectRatio: String = "9:16",
+    onAspectRatioChange: (String) -> Unit = {},
+    savedNotebookUrl: String? = null,
+    onOpenSavedNotebook: ((AiModelSpec) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val clipboard = LocalClipboardManager.current
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -123,6 +219,37 @@ fun ImageStudioScreen(
 
     val isEditMode = subTab == ImageSubTab.EDIT
     val isJobActive = jobState.phase == JobPhase.SUBMITTING || jobState.phase == JobPhase.RUNNING
+
+    val availableModels = remember(isEditMode) {
+        KaggleServerTemplate.ALL_MODELS.filter { model ->
+            model.category == GeneratorCategory.IMAGE &&
+                (if (isEditMode) getEngineProfile(model.pipelineKey).isEditEngine
+                else !getEngineProfile(model.pipelineKey).isEditEngine)
+        }
+    }
+
+    var selectedModel by remember(isEditMode) {
+        mutableStateOf(availableModels.firstOrNull() ?: KaggleServerTemplate.ALL_MODELS.first { it.category == GeneratorCategory.IMAGE })
+    }
+    var selectedAspect by remember { mutableStateOf(aspectRatio) }
+    var selectedQuality by remember { mutableStateOf(QualityPreset.Q_4K) }
+    var copiedNotice by remember { mutableStateOf(false) }
+
+    val profile = remember(selectedModel) { getEngineProfile(selectedModel.pipelineKey) }
+
+    // همگام‌سازی خودکار Steps، CFG و سایز پیش‌فرض با موتور انتخاب‌شده
+    LaunchedEffect(selectedModel, selectedQuality) {
+        if (maxDim !in profile.supportedDims) {
+            onMaxDimChange(profile.defaultDim)
+        }
+        val computedSteps = if (selectedModel.pipelineKey == "sdxl_lightning_new") {
+            4
+        } else {
+            (profile.baseSteps * selectedQuality.stepMultiplier).toInt().coerceIn(4, 45)
+        }
+        onStepsChange(computedSteps)
+        onCfgChange(profile.defaultCfg)
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -165,7 +292,146 @@ fun ImageStudioScreen(
             }
         }
 
-        // 2. Reference Image Uploader (Edit Mode Only)
+        // 2. انتخاب موتور هوش مصنوعی + کپی کد اختصاصی / باز کردن نوت‌بوک ذخیره‌شده
+        item {
+            StudioCard(borderColor = StudioPurple.copy(alpha = 0.5f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Memory,
+                            contentDescription = null,
+                            tint = StudioPurple,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "۱. انتخاب موتور هوش مصنوعی",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = StudioTextPrimary
+                        )
+                    }
+                    StudioBadge(
+                        text = "Steps: $steps | CFG: $cfg",
+                        accentColor = StudioPurple,
+                        isMono = true
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // لیست افقی مدل‌های مجاز برای تولید یا ویرایش
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    availableModels.forEach { model ->
+                        val isSelected = model.id == selectedModel.id
+                        Surface(
+                            onClick = {
+                                selectedModel = model
+                                copiedNotice = false
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) StudioPurple.copy(alpha = 0.22f) else StudioSurfaceInput,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) StudioPurple else StudioBorder
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = model.name,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (isSelected) StudioPurple else StudioTextPrimary
+                                )
+                                Text(
+                                    text = model.paramsBillion,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StudioTextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = selectedModel.bestFor,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StudioTextSecondary
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // دکمه‌های راه‌اندازی سرور اختصاصی همین موتور
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            val script = KaggleServerTemplate.buildPythonScript(selectedModel)
+                            clipboard.setText(AnnotatedString(script))
+                            copiedNotice = true
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StudioPurple.copy(alpha = 0.22f),
+                            contentColor = StudioPurple
+                        ),
+                        border = BorderStroke(1.dp, StudioPurple.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (copiedNotice) "✅ کد کپی شد" else "ایجاد و کپی کد پایتون",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+
+                    if (!savedNotebookUrl.isNullOrBlank() || onOpenSavedNotebook != null) {
+                        OutlinedButton(
+                            onClick = { onOpenSavedNotebook?.invoke(selectedModel) },
+                            border = BorderStroke(1.dp, StudioEmerald.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInNew,
+                                contentDescription = null,
+                                tint = StudioEmerald,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "نوت‌بوک ذخیره‌شده",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = StudioEmerald
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Reference Image Uploader (Edit Mode Only)
         if (isEditMode) {
             item {
                 StudioCard(borderColor = StudioBlue.copy(alpha = 0.45f)) {
@@ -276,7 +542,7 @@ fun ImageStudioScreen(
             }
         }
 
-        // 3. Persian-to-Prompt Engine Card
+        // 4. Persian-to-Prompt Engine Card
         item {
             StudioCard(borderColor = StudioEmerald.copy(alpha = 0.38f)) {
                 Text(
@@ -403,7 +669,7 @@ fun ImageStudioScreen(
             }
         }
 
-        // 4. Generation / Edit Parameters Card
+        // 5. تنظیمات ساده و استاندارد: نسبت تصویر + سایز مجاز موتور + کیفیت (2K / 4K / 8K)
         item {
             StudioCard {
                 Row(
@@ -417,7 +683,7 @@ fun ImageStudioScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = stringResource(R.string.image_params_title),
+                        text = "تنظیمات کادر، سایز و کیفیت",
                         style = MaterialTheme.typography.titleSmall,
                         color = StudioTextPrimary
                     )
@@ -425,8 +691,55 @@ fun ImageStudioScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                // انتخاب نسبت تصویر (1:1 ، 9:16 عمودی ، 16:9 افقی)
                 Text(
-                    text = stringResource(R.string.param_max_dim),
+                    text = "نسبت تصویر (عمودی / افقی / مربع)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = StudioTextSecondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val ratios = listOf(
+                    "9:16" to "عمودی 9:16",
+                    "1:1" to "مربع 1:1",
+                    "16:9" to "افقی 16:9"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ratios.forEach { (ratioKey, ratioLabel) ->
+                        val selected = selectedAspect == ratioKey
+                        Surface(
+                            onClick = {
+                                selectedAspect = ratioKey
+                                onAspectRatioChange(ratioKey)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) StudioBlue.copy(alpha = 0.2f) else StudioSurfaceInput,
+                            border = BorderStroke(1.dp, if (selected) StudioBlue else StudioBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = ratioLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) StudioBlue else StudioTextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // انتخاب سایزهای پشتیبانی‌شده توسط موتور انتخابی
+                Text(
+                    text = "سایز خروجی (متناسب با ${selectedModel.name})",
                     style = MaterialTheme.typography.labelMedium,
                     color = StudioTextSecondary
                 )
@@ -436,7 +749,7 @@ fun ImageStudioScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf(512, 768, 1024).forEach { dim ->
+                    profile.supportedDims.forEach { dim ->
                         val selected = maxDim == dim
                         Surface(
                             onClick = { onMaxDimChange(dim) },
@@ -466,74 +779,53 @@ fun ImageStudioScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Steps Slider
+                // انتخاب کیفیت 2K / 4K / 8K
+                Text(
+                    text = "سطح کیفیت و جزئیات",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = StudioTextSecondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.param_steps),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = StudioTextSecondary
-                    )
-                    Text(
-                        text = steps.toString(),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = StudioEmerald
-                    )
+                    QualityPreset.entries.forEach { preset ->
+                        val selected = selectedQuality == preset
+                        Surface(
+                            onClick = { selectedQuality = preset },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) StudioPurple.copy(alpha = 0.22f) else StudioSurfaceInput,
+                            border = BorderStroke(1.dp, if (selected) StudioPurple else StudioBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = preset.label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (selected) StudioPurple else StudioTextSecondary
+                                )
+                            }
+                        }
+                    }
                 }
-                Slider(
-                    value = steps.toFloat(),
-                    onValueChange = { onStepsChange(it.roundToInt()) },
-                    valueRange = 8f..40f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = StudioEmerald,
-                        activeTrackColor = StudioEmerald,
-                        inactiveTrackColor = StudioSurfaceInput
-                    ),
-                    modifier = Modifier.testTag("image_steps_slider")
-                )
 
-                // CFG Slider
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.param_cfg),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = StudioTextSecondary
-                    )
-                    Text(
-                        text = String.format("%.1f", cfg),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = StudioBlue
-                    )
-                }
-                Slider(
-                    value = cfg,
-                    onValueChange = onCfgChange,
-                    valueRange = 1.0f..10.0f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = StudioBlue,
-                        activeTrackColor = StudioBlue,
-                        inactiveTrackColor = StudioSurfaceInput
-                    ),
-                    modifier = Modifier.testTag("image_cfg_slider")
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Button(
-                    onClick = onStartJob,
+                    onClick = {
+                        val basePrompt = englishPrompt.trim()
+                        if (basePrompt.isNotEmpty() && !basePrompt.contains(selectedQuality.promptTag, ignoreCase = true)) {
+                            onEnglishPromptChange("$basePrompt, ${selectedQuality.promptTag}")
+                        }
+                        onStartJob()
+                    },
                     enabled = !isJobActive,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isEditMode) StudioBlue else StudioEmerald,
@@ -562,7 +854,7 @@ fun ImageStudioScreen(
             }
         }
 
-        // 5. Errors & Live Progress
+        // 6. Errors & Live Progress
         if (!errorMessage.isNullOrBlank()) {
             item { StudioErrorBanner(message = errorMessage) }
         }
@@ -579,11 +871,17 @@ fun ImageStudioScreen(
             }
         }
 
-        // 6. Generated Image Output Showcase
+        // 7. Generated Image Output Showcase
         if (jobState.phase == JobPhase.COMPLETED && !jobState.resultUrl.isNullOrBlank()) {
             item {
                 val resultUrl = jobState.resultUrl
                 val fileName = "studio_img_${jobState.jobId ?: System.currentTimeMillis()}.png"
+                val previewRatio = when (selectedAspect) {
+                    "9:16" -> 9f / 16f
+                    "16:9" -> 16f / 9f
+                    else -> 1f
+                }
+
                 StudioCard(borderColor = StudioEmerald.copy(alpha = 0.55f)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -609,7 +907,7 @@ fun ImageStudioScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(1f)
+                            .aspectRatio(previewRatio)
                             .clip(RoundedCornerShape(14.dp))
                             .background(StudioBg)
                             .border(1.dp, StudioBorderBright, RoundedCornerShape(14.dp))
