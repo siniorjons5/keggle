@@ -6,12 +6,15 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.data.ActiveJobState
+import com.example.data.AiModelSpec
 import com.example.data.ChatMessage
 import com.example.data.ConnectionStatus
+import com.example.data.GeneratorCategory
 import com.example.data.HealthInfo
 import com.example.data.ImageSubTab
 import com.example.data.JobPhase
 import com.example.data.KaggleApiClient
+import com.example.data.KaggleServerTemplate
 import com.example.data.MediaUtils
 import com.example.data.ServerOutputItem
 import com.example.data.StudioPreferences
@@ -47,6 +50,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private var imagePollJob: Job? = null
     private var videoPollJob: Job? = null
 
+    // مدیریت نشست‌های فعال ریموت برای هر دسته (TEXT, IMAGE, VIDEO)
+    private val remoteSessionJobs = mutableMapOf<GeneratorCategory, Job>()
+    private val activeRemoteSessionIds = mutableMapOf<GeneratorCategory, String>()
+
     init {
         viewModelScope.launch {
             val saved = preferences.serverUrlsFlow.first()
@@ -72,6 +79,180 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun emitMessage(message: String) {
         _snackbarEvents.tryEmit(message)
+    }
+
+    // ==================== کنترل از راه دور سرورهای Kaggle (Zero-Touch) ====================
+
+    fun launchRemoteModel(model: AiModelSpec, driveFolderId: String = "") {
+        val category = model.category
+        remoteSessionJobs[category]?.cancel()
+
+        remoteSessionJobs[category] = viewModelScope.launch {
+            // ۱. تنظیم وضعیت دسته روی در حال بررسی و پاک کردن آدرس قبلی برای جلوگیری از تداخل
+            updateCategoryConnectionState(
+                category = category,
+                status = ConnectionStatus.CHECKING,
+                url = "",
+                message = "در حال ارسال دستور استارت ${model.name} به کگل..."
+            )
+
+            val pythonScript = KaggleServerTemplate.buildPythonScript(
+                selectedModel = model,
+                driveFolderId = driveFolderId
+            )
+
+            val launchResult = apiClient.launchRemoteSession(
+                category = category.name.lowercase(),
+                model = model,
+                pythonCode = pythonScript
+            )
+
+            launchResult.onFailure { err ->
+                val failMsg = err.message ?: "خطا در ارسال دستور به کگل"
+                updateCategoryConnectionState(
+                    category = category,
+                    status = ConnectionStatus.DISCONNECTED,
+                    url = "",
+                    message = failMsg
+                )
+                emitMessage(failMsg)
+                return@launch
+            }
+
+            val launched = launchResult.getOrThrow()
+            activeRemoteSessionIds[category] = launched.sessionId
+            val startMsg = "نوت‌بوک ${launched.slug} استارت شد؛ در انتظار آماده شدن GPU..."
+            _uiState.update { it.copy(connectionMessage = startMsg) }
+            emitMessage(startMsg)
+
+            // ۲. بررسی دوره‌ای دیتابیس هاست (هر ۴ ثانیه) تا زمان آماده شدن تونل Cloudflare
+            var attempts = 0
+            val maxAttempts = 180 // حداکثر ۱۲ دقیقه انتظار برای صف و لود مدل
+
+            while (isActive && attempts < maxAttempts) {
+                delay(4000L)
+                attempts++
+
+                val pollRes = apiClient.pollRemoteSession(
+                    sessionId = launched.sessionId,
+                    modelId = model.id
+                )
+
+                pollRes.onSuccess { poll ->
+                    if (poll.isReady && poll.serverUrl.isNotBlank()) {
+                        val normalized = apiClient.normalizeBaseUrl(poll.serverUrl) ?: poll.serverUrl
+                        updateCategoryConnectionState(
+                            category = category,
+                            status = ConnectionStatus.CONNECTED,
+                            url = normalized,
+                            message = "✅ سرور ${model.name} آنلاین شد!"
+                        )
+                        saveCurrentUrlsToPreferences()
+                        emitMessage("✅ سرور ${model.name} آماده و متصل شد!")
+                        return@launch
+                    } else {
+                        _uiState.update {
+                            it.copy(connectionMessage = "${poll.message} (${attempts * 4} ثانیه)")
+                        }
+                    }
+                }
+            }
+
+            if (isActive) {
+                val timeoutMsg = "زمان انتظار برای آماده شدن ${model.name} به پایان رسید."
+                updateCategoryConnectionState(
+                    category = category,
+                    status = ConnectionStatus.DISCONNECTED,
+                    url = "",
+                    message = timeoutMsg
+                )
+                emitMessage(timeoutMsg)
+            }
+        }
+    }
+
+    fun stopRemoteCategory(category: GeneratorCategory) {
+        remoteSessionJobs[category]?.cancel()
+        val sessionId = activeRemoteSessionIds.remove(category).orEmpty()
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(connectionMessage = "در حال ارسال فرمان توقف سرور ${category.title}...")
+            }
+
+            val stopRes = apiClient.stopRemoteSession(
+                category = category.name.lowercase(),
+                sessionId = sessionId
+            )
+
+            updateCategoryConnectionState(
+                category = category,
+                status = ConnectionStatus.DISCONNECTED,
+                url = "",
+                message = stopRes.getOrElse { it.message ?: "سرور متوقف شد." }
+            )
+            saveCurrentUrlsToPreferences()
+            emitMessage(stopRes.getOrElse { "سرور متوقف شد." })
+        }
+    }
+
+    private fun updateCategoryConnectionState(
+        category: GeneratorCategory,
+        status: ConnectionStatus,
+        url: String,
+        message: String?
+    ) {
+        _uiState.update { s ->
+            val updated = when (category) {
+                GeneratorCategory.TEXT -> s.copy(
+                    textServerUrlInput = url,
+                    textConnectedUrl = url,
+                    textConnectionStatus = status,
+                    connectionMessage = message
+                )
+                GeneratorCategory.IMAGE -> s.copy(
+                    imageServerUrlInput = url,
+                    imageConnectedUrl = url,
+                    imageConnectionStatus = status,
+                    connectionMessage = message
+                )
+                GeneratorCategory.VIDEO -> s.copy(
+                    videoServerUrlInput = url,
+                    videoConnectedUrl = url,
+                    videoConnectionStatus = status,
+                    connectionMessage = message
+                )
+            }
+
+            val anyConnected = listOf(
+                updated.textConnectionStatus,
+                updated.imageConnectionStatus,
+                updated.videoConnectionStatus
+            ).any { it == ConnectionStatus.CONNECTED }
+
+            val anyChecking = listOf(
+                updated.textConnectionStatus,
+                updated.imageConnectionStatus,
+                updated.videoConnectionStatus
+            ).any { it == ConnectionStatus.CHECKING }
+
+            val overallStatus = when {
+                anyConnected -> ConnectionStatus.CONNECTED
+                anyChecking -> ConnectionStatus.CHECKING
+                else -> ConnectionStatus.DISCONNECTED
+            }
+
+            updated.copy(connectionStatus = overallStatus)
+        }
+    }
+
+    private suspend fun saveCurrentUrlsToPreferences() {
+        val s = _uiState.value
+        preferences.saveAllServerUrls(
+            textUrl = s.textConnectedUrl,
+            imageUrl = s.imageConnectedUrl,
+            videoUrl = s.videoConnectedUrl
+        )
     }
 
     // --- Navigation & Shell ---
