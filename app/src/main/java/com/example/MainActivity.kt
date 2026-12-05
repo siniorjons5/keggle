@@ -3,7 +3,9 @@ package com.example
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -44,6 +46,7 @@ import com.example.ui.components.StudioTopBar
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImageStudioScreen
+import com.example.ui.screens.NotebookStorage
 import com.example.ui.screens.SavedNotebooksScreen
 import com.example.ui.screens.VideoStudioScreen
 import com.example.ui.theme.MobileAIStudioTheme
@@ -225,7 +228,26 @@ fun MobileAIStudioApp(
                                     viewModel.downloadMedia(url, name, isVideo = false)
                                 },
                                 onSendToEdit = viewModel::sendRemoteImageToEdit,
-                                onSendToVideo = viewModel::sendRemoteImageToVideo
+                                onSendToVideo = viewModel::sendRemoteImageToVideo,
+                                aspectRatio = state.imageAspectRatio,
+                                onAspectRatioChange = viewModel::updateImageAspectRatio,
+                                onOpenSavedNotebook = { model ->
+                                    val savedUrl = NotebookStorage.findUrlForModel(context, model.id)
+                                    if (!savedUrl.isNullOrBlank()) {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(savedUrl)))
+                                        }.onFailure {
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar("آدرس نوت‌بوک معتبر نیست")
+                                            }
+                                        }
+                                    } else {
+                                        viewModel.selectTab(StudioTab.NOTEBOOKS)
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar("لینک نوت‌بوک ${model.name} هنوز ذخیره نشده است؛ اینجا اضافه کنید.")
+                                        }
+                                    }
+                                }
                             )
 
                             StudioTab.VIDEO -> VideoStudioScreen(
