@@ -126,6 +126,7 @@ data class StudioUiState(
     val isImageTranslating: Boolean = false,
     val editReferenceImage: PickedImage? = null,
     val imageMaxDim: Int = 1024,
+    val imageAspectRatio: String = "9:16",
     val imageSteps: Int = 20,
     val imageCfg: Float = 3.5f,
     val imageJob: ActiveJobState = ActiveJobState(),
