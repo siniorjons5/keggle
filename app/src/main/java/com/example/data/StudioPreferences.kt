@@ -191,7 +191,7 @@ class StudioPreferences(context: Context) {
         return GeminiSettings(
             enabled = prefs.getBoolean("gemini_enabled", false),
             apiKey = prefs.getString("gemini_api_key", "") ?: "",
-            modelName = prefs.getString("gemini_model_name", "gemini-2.5-flash") ?: "gemini-2.5-flash",
+            modelName = prefs.getString("gemini_model_name", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite",
             fetchedModels = models,
             maxRequestsPerMinute = prefs.getInt("gemini_rpm_limit", 10),
             minuteTokenLimit = prefs.getInt("gemini_min_limit", 2500),
