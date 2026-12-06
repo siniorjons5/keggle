@@ -17,6 +17,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -159,13 +160,13 @@ fun MobileAIStudioApp(
                     }
                 }
             ) { innerPadding ->
-              Box(
-    modifier = Modifier
-        .fillMaxSize()
-        .padding(innerPadding)
-        .consumeWindowInsets(innerPadding)
-        .imePadding()
-) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
+                ) {
                     Crossfade(
                         targetState = state.currentTab,
                         animationSpec = tween(durationMillis = 180),
