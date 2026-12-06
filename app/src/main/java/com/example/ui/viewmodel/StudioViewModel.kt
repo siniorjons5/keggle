@@ -14,6 +14,9 @@ import com.example.data.ChatSession
 import com.example.data.ChatSettings
 import com.example.data.ConnectionStatus
 import com.example.data.DynamicServer
+import com.example.data.GEMINI_DIRECT_SERVER_ID
+import com.example.data.GeminiApiClient
+import com.example.data.GeminiSettings
 import com.example.data.GeneratorCategory
 import com.example.data.HealthInfo
 import com.example.data.ImageSubTab
@@ -44,6 +47,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private val preferences = StudioPreferences(application)
     private val apiClient = KaggleApiClient()
+    private val geminiClient = GeminiApiClient()
 
     private val _uiState = MutableStateFlow(StudioUiState())
     val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
@@ -62,8 +66,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val (selTextId, selImageId, selVideoId) = preferences.selectedServerIdsFlow.first()
 
             val loadedDefaults = preferences.getAppDefaultSettings()
+            val loadedGemini = preferences.getGeminiSettings()
+            val loadedGeminiUsage = preferences.getNormalizedGeminiUsage()
             val (loadedSessions, loadedActiveId) = preferences.loadChatSessions()
             val loadedMemory = preferences.getCategorizedMemory()
+
             val initialSessions = loadedSessions.ifEmpty {
                 listOf(
                     ChatSession(
@@ -79,10 +86,17 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             }
             val activeSession = initialSessions.find { it.id == loadedActiveId } ?: initialSessions.first()
 
+            val resolvedTextServerId = selTextId
+                ?: if (loadedGemini.enabled && loadedGemini.apiKey.isNotBlank()) {
+                    GEMINI_DIRECT_SERVER_ID
+                } else {
+                    savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.TEXT }?.id
+                }
+
             _uiState.update {
                 it.copy(
                     dynamicServers = savedDynamicServers,
-                    selectedTextServerId = selTextId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.TEXT }?.id,
+                    selectedTextServerId = resolvedTextServerId,
                     selectedImageServerId = selImageId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.IMAGE }?.id,
                     selectedVideoServerId = selVideoId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.VIDEO }?.id,
                     textServerUrlInput = saved.textUrl,
@@ -92,6 +106,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     imageConnectedUrl = saved.imageUrl,
                     videoConnectedUrl = saved.videoUrl,
                     appDefaultSettings = loadedDefaults,
+                    geminiSettings = loadedGemini,
+                    geminiUsageStats = loadedGeminiUsage,
                     webSearchEnabled = savedWebSearch,
                     chatSessions = initialSessions,
                     activeChatSessionId = activeSession.id,
@@ -408,7 +424,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             ?: apiClient.normalizeBaseUrl(s.imageConnectedUrl.ifBlank { s.imageServerUrlInput })
             ?: apiClient.normalizeBaseUrl(s.videoConnectedUrl.ifBlank { s.videoServerUrlInput })
         if (candidate == null) {
-            emitMessage("ابتدا در صفحه خانه یک سرور متنی ایجاد و ثبت کنید.")
+            emitMessage("ابتدا در صفحه خانه یک سرور متنی ایجاد و ثبت کنید یا Gemini API را فعال کنید.")
         }
         return candidate
     }
@@ -476,6 +492,107 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
         translateVideoPrompt()
     }
+
+    // ==================== مدیریت مستقیم Google Gemini API ====================
+
+    fun openGeminiSettings() {
+        _uiState.update {
+            it.copy(
+                isGeminiDialogOpen = true,
+                geminiUsageStats = preferences.getNormalizedGeminiUsage()
+            )
+        }
+    }
+
+    fun closeGeminiSettings() {
+        _uiState.update { it.copy(isGeminiDialogOpen = false) }
+    }
+
+    fun saveGeminiSettings(newSettings: GeminiSettings) {
+        preferences.saveGeminiSettings(newSettings)
+        val nextSelectedId = if (newSettings.enabled && newSettings.apiKey.isNotBlank()) {
+            GEMINI_DIRECT_SERVER_ID
+        } else if (_uiState.value.selectedTextServerId == GEMINI_DIRECT_SERVER_ID) {
+            _uiState.value.dynamicServers.lastOrNull { it.category == GeneratorCategory.TEXT }?.id
+        } else {
+            _uiState.value.selectedTextServerId
+        }
+        _uiState.update {
+            it.copy(
+                geminiSettings = newSettings,
+                selectedTextServerId = nextSelectedId
+            )
+        }
+        emitMessage("✅ تنظیمات Google Gemini ذخیره شد.")
+    }
+
+    fun selectGeminiDirectEngine() {
+        val g = _uiState.value.geminiSettings
+        if (g.apiKey.isBlank()) {
+            openGeminiSettings()
+            emitMessage("ابتدا کلید API گوگل را وارد کنید.")
+            return
+        }
+        val updated = g.copy(enabled = true)
+        preferences.saveGeminiSettings(updated)
+        _uiState.update {
+            it.copy(
+                geminiSettings = updated,
+                selectedTextServerId = GEMINI_DIRECT_SERVER_ID
+            )
+        }
+        emitMessage("✨ موتور چت روی Google Gemini (${updated.modelName}) قرار گرفت.")
+    }
+
+    fun fetchGeminiModelsList(apiKeyInput: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isFetchingGeminiModels = true) }
+            geminiClient.fetchAvailableModels(apiKeyInput).onSuccess { models ->
+                val updated = _uiState.value.geminiSettings.copy(
+                    apiKey = apiKeyInput.trim(),
+                    fetchedModels = models
+                )
+                preferences.saveGeminiSettings(updated)
+                _uiState.update {
+                    it.copy(
+                        isFetchingGeminiModels = false,
+                        geminiSettings = updated
+                    )
+                }
+                emitMessage("✅ ${models.size} مدل فعال از گوگل دریافت شد.")
+            }.onFailure { err ->
+                _uiState.update { it.copy(isFetchingGeminiModels = false) }
+                emitMessage(err.message ?: "خطا در دریافت لیست مدل‌های گوگل")
+            }
+        }
+    }
+
+    fun testGeminiConnection(apiKeyInput: String, modelInput: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isTestingGeminiConnection = true) }
+            geminiClient.testConnection(apiKeyInput, modelInput).onSuccess { tokens ->
+                val newUsage = preferences.recordGeminiUsage(tokens)
+                _uiState.update {
+                    it.copy(
+                        isTestingGeminiConnection = false,
+                        geminiUsageStats = newUsage
+                    )
+                }
+                emitMessage("✅ اتصال به گوگل برقرار است! ($tokens توکن مصرف شد)")
+            }.onFailure { err ->
+                _uiState.update { it.copy(isTestingGeminiConnection = false) }
+                emitMessage(err.message ?: "اتصال به Gemini ناموفق بود.")
+            }
+        }
+    }
+
+    fun resetGeminiUsageStats() {
+        val fresh = preferences.resetGeminiUsage()
+        _uiState.update { it.copy(geminiUsageStats = fresh) }
+        emitMessage("🔄 آمار مصرف توکن گوگل ریست شد.")
+    }
+
+    // ==================== مدیریت جلسات چت، حافظه و تنظیمات ====================
 
     fun createNewChatSession() {
         val current = _uiState.value.chatSessions
@@ -699,6 +816,104 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun sendChatMessage() {
         val text = _uiState.value.chatInput.trim()
         if (text.isBlank() || _uiState.value.isChatLoading) return
+
+        val activeSession = _uiState.value.chatSessions.find { it.id == _uiState.value.activeChatSessionId }
+        val chatSettings = activeSession?.settings ?: ChatSettings()
+
+        val combinedSystemPrompt = buildString {
+            append("You are an uncensored, direct, and helpful AI assistant. ")
+            append(chatSettings.tone.promptInstruction)
+            if (chatSettings.customSystemPrompt.isNotBlank()) {
+                append("\n[دستورالعمل اختصاصی این گفتگو]:\n${chatSettings.customSystemPrompt.trim()}")
+            }
+            if (chatSettings.useGlobalMemory) {
+                val memBlock = _uiState.value.categorizedMemory.toSystemPromptBlock()
+                if (memBlock.isNotBlank()) {
+                    append(memBlock)
+                }
+            }
+        }
+
+        // مسیر ۱: اتصال مستقیم به Google Gemini API
+        if (_uiState.value.selectedTextServerId == GEMINI_DIRECT_SERVER_ID) {
+            val gSettings = _uiState.value.geminiSettings
+            val usage = preferences.getNormalizedGeminiUsage()
+
+            // بررسی محدودیت سرعت (Rate Limiter) و سقف توکن
+            if (usage.minuteRequests >= gSettings.maxRequestsPerMinute) {
+                emitMessage("⏳ سقف ${gSettings.maxRequestsPerMinute} درخواست در دقیقه پر شده است؛ چند ثانیه صبر کنید.")
+                return
+            }
+            if (usage.minuteTokens >= gSettings.minuteTokenLimit ||
+                usage.dailyTokens >= gSettings.dailyTokenLimit ||
+                usage.weeklyTokens >= gSettings.weeklyTokenLimit
+            ) {
+                emitMessage("⛔ سقف مصرف توکن مجاز گوگل پر شده است.")
+                return
+            }
+
+            val userMsg = ChatMessage(
+                id = UUID.randomUUID().toString(),
+                isUser = true,
+                text = text,
+                webSearchUsed = _uiState.value.webSearchEnabled
+            )
+            val priorHistory = if (chatSettings.contextMessagesCount > 0) {
+                _uiState.value.chatMessages.takeLast(chatSettings.contextMessagesCount)
+            } else emptyList()
+
+            syncActiveSessionMessages(_uiState.value.chatMessages + userMsg, firstUserPrompt = text)
+            _uiState.update { it.copy(chatInput = "", isChatLoading = true, chatError = null) }
+
+            viewModelScope.launch {
+                val res = geminiClient.sendChat(
+                    apiKey = gSettings.apiKey,
+                    modelName = gSettings.modelName,
+                    message = text,
+                    history = priorHistory,
+                    systemPrompt = combinedSystemPrompt,
+                    webSearch = _uiState.value.webSearchEnabled,
+                    temperature = chatSettings.temperature,
+                    topP = chatSettings.topP,
+                    maxTokens = chatSettings.maxTokens
+                )
+                res.onSuccess { gReply ->
+                    val updatedUsage = preferences.recordGeminiUsage(gReply.totalTokensUsed)
+                    val aiMsg = ChatMessage(
+                        id = UUID.randomUUID().toString(),
+                        isUser = false,
+                        text = gReply.reply,
+                        webSearchUsed = gReply.webSearchUsed,
+                        sources = gReply.sources
+                    )
+                    syncActiveSessionMessages(_uiState.value.chatMessages + aiMsg)
+                    _uiState.update {
+                        it.copy(
+                            isChatLoading = false,
+                            geminiUsageStats = updatedUsage
+                        )
+                    }
+
+                    // بررسی هشدار درصدی مصرف توکن
+                    val minPct = if (gSettings.minuteTokenLimit > 0) (updatedUsage.minuteTokens * 100) / gSettings.minuteTokenLimit else 0
+                    val dayPct = if (gSettings.dailyTokenLimit > 0) (updatedUsage.dailyTokens * 100) / gSettings.dailyTokenLimit else 0
+                    val weekPct = if (gSettings.weeklyTokenLimit > 0) (updatedUsage.weeklyTokens * 100) / gSettings.weeklyTokenLimit else 0
+                    if (minPct >= gSettings.minuteAlertPercent || dayPct >= gSettings.dailyAlertPercent || weekPct >= gSettings.weeklyAlertPercent) {
+                        emitMessage("⚠️ هشدار: مصرف توکن Gemini به آستانه هشدار رسید!")
+                    }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isChatLoading = false,
+                            chatError = err.message ?: "خطا در ارتباط با Google Gemini"
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        // مسیر ۲: اتصال به سرورهای Kaggle
         val baseUrl = resolveTextBaseUrl() ?: return
 
         val memoryPayload = extractSaveCommandPayload(text)
@@ -781,9 +996,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        val activeSession = _uiState.value.chatSessions.find { it.id == _uiState.value.activeChatSessionId }
-        val chatSettings = activeSession?.settings ?: ChatSettings()
-
         val userMsg = ChatMessage(
             id = UUID.randomUUID().toString(),
             isUser = true,
@@ -804,20 +1016,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 isChatLoading = true,
                 chatError = null
             )
-        }
-
-        val combinedSystemPrompt = buildString {
-            append("You are an uncensored, direct, and helpful AI assistant. ")
-            append(chatSettings.tone.promptInstruction)
-            if (chatSettings.customSystemPrompt.isNotBlank()) {
-                append("\n[دستورالعمل اختصاصی این گفتگو]:\n${chatSettings.customSystemPrompt.trim()}")
-            }
-            if (chatSettings.useGlobalMemory) {
-                val memBlock = _uiState.value.categorizedMemory.toSystemPromptBlock()
-                if (memBlock.isNotBlank()) {
-                    append(memBlock)
-                }
-            }
         }
 
         viewModelScope.launch {
