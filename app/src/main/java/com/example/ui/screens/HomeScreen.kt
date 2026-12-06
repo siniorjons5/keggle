@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -25,19 +23,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MovieCreation
-import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -50,7 +47,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -86,6 +82,7 @@ import com.example.data.DynamicServer
 import com.example.data.GeneratorCategory
 import com.example.data.HealthInfo
 import com.example.data.KaggleServerTemplate
+import com.example.data.ModelLoadSource
 import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioCard
 import com.example.ui.theme.StudioAmber
@@ -105,17 +102,14 @@ fun HomeScreen(
     healthInfo: HealthInfo,
     bridgeIdea: String,
     dynamicServers: List<DynamicServer>,
-    isCreatingNotebook: Boolean,
-    lastCreatedEditUrl: String?,
     pendingServerUrlInput: String,
     isVerifyingServerUrl: Boolean,
     textConnectionStatus: ConnectionStatus,
     imageConnectionStatus: ConnectionStatus,
     videoConnectionStatus: ConnectionStatus,
     connectionMessage: String?,
-    onCreateServerNotebook: (AiModelSpec, Boolean) -> Unit,
     onPendingServerUrlChange: (String) -> Unit,
-    onConfirmRegisterServer: (AiModelSpec, Boolean, String) -> Unit,
+    onConfirmRegisterServer: (AiModelSpec, Boolean, String, String) -> Unit,
     onSelectDynamicServer: (DynamicServer) -> Unit,
     onRemoveDynamicServer: (String) -> Unit,
     onBridgeIdeaChange: (String) -> Unit,
@@ -137,9 +131,10 @@ fun HomeScreen(
     var selectedModel by remember(selectedCategory) {
         mutableStateOf(modelsInCategory.first())
     }
+    var loadSource by remember { mutableStateOf(ModelLoadSource.HUGGINGFACE_DOWNLOAD) }
+    var customHfRepoInput by remember { mutableStateOf("") }
     var useGpu by remember { mutableStateOf(false) }
 
-    // قفل کردن گرافیک روی روشن برای عکس و ویدئو
     LaunchedEffect(selectedCategory, selectedModel) {
         useGpu = when (selectedCategory) {
             GeneratorCategory.IMAGE, GeneratorCategory.VIDEO -> true
@@ -239,7 +234,7 @@ fun HomeScreen(
             }
         }
 
-        // 2. بخش ایجاد سرور جدید و لیست سرورهای داینامیک فعال
+        // 2. بخش تنظیمات نوت‌بوک دستی، کپی کد پایتون و ثبت سرور
         item {
             StudioCard(
                 borderColor = StudioEmerald.copy(alpha = 0.55f)
@@ -264,12 +259,12 @@ fun HomeScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "ایجاد و مدیریت سرورهای هوشمند",
+                            text = "ساخت کد پایتون و اتصال به سرور کگل",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = StudioTextPrimary
                         )
                         Text(
-                            text = "مدل را انتخاب کنید، نوت‌بوک بسازید و آدرس کپی‌شده را ثبت کنید",
+                            text = "۱. نوت‌بوک را در کگل بسازید  ۲. کد را کپی و اجرا کنید  ۳. آدرس را ثبت کنید",
                             style = MaterialTheme.typography.bodySmall,
                             color = StudioTextSecondary
                         )
@@ -278,7 +273,7 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // انتخاب دسته سرور (متن / عکس / ویدئو)
+                // گام ۱: انتخاب نوع سرور (متن / عکس / ویدئو)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -329,10 +324,94 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                // گام ۲: انتخاب نحوه بارگذاری مدل (دانلود سریع یا فضای شخصی کگل)
+                Text(
+                    text = "روش بارگذاری هوش مصنوعی:",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = StudioTextPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val sources = listOf(
+                        Triple(ModelLoadSource.HUGGINGFACE_DOWNLOAD, "دانلود مستقیم (سریع)", Icons.Rounded.CloudDownload),
+                        Triple(ModelLoadSource.KAGGLE_PRIVATE, "فضای شخصی کگل", Icons.Rounded.Folder)
+                    )
+                    sources.forEach { (src, label, icon) ->
+                        val isSelected = loadSource == src
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { loadSource = src },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) StudioBlue.copy(alpha = 0.2f) else StudioSurfaceInput,
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) StudioBlue else StudioBorder
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = if (isSelected) StudioBlue else StudioTextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (isSelected) StudioBlue else StudioTextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (loadSource == ModelLoadSource.HUGGINGFACE_DOWNLOAD) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = customHfRepoInput,
+                        onValueChange = { customHfRepoInput = it },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                text = "شناسه دلخواه Hugging Face (خالی = مدل انتخابی زیر)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StudioTextSecondary.copy(alpha = 0.7f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = StudioSurfaceInput,
+                            unfocusedContainerColor = StudioSurfaceInput,
+                            focusedBorderColor = StudioBlue,
+                            unfocusedBorderColor = StudioBorder
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
                 // لیست مدل‌های این دسته
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     modelsInCategory.forEach { model ->
-                        val isSelected = selectedModel.id == model.id
+                        val isSelected = selectedModel.id == model.id && customHfRepoInput.isBlank()
                         val accentColor = when (selectedCategory) {
                             GeneratorCategory.TEXT -> StudioBlue
                             GeneratorCategory.IMAGE -> StudioEmerald
@@ -342,14 +421,17 @@ fun HomeScreen(
                             model = model,
                             isSelected = isSelected,
                             accentColor = accentColor,
-                            onSelect = { selectedModel = model }
+                            onSelect = {
+                                selectedModel = model
+                                customHfRepoInput = ""
+                            }
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // سوئیچ گرافیک (روشن / خاموش) - قفل روی روشن برای عکس و ویدئو
+                // سوئیچ گرافیک (روشن / خاموش)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -371,9 +453,9 @@ fun HomeScreen(
                             )
                             Text(
                                 text = if (selectedCategory != GeneratorCategory.TEXT) {
-                                    "برای بخش عکس و ویدئو گرافیک به صورت پیش‌فرض روشن است"
+                                    "برای عکس و ویدئو گرافیک باید روشن باشد"
                                 } else {
-                                    "برای متن می‌توانید بین CPU رایگان یا GPU انتخاب کنید"
+                                    "برای متن سبک روی CPU رایگان قرار دهید"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = StudioTextSecondary
@@ -393,10 +475,22 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // دکمه ۱: ایجاد سرور (ساخت نوت‌بوک در کگل)
+                // دکمه اصلی: ایجاد و کپی کد پایتون
                 Button(
-                    onClick = { onCreateServerNotebook(selectedModel, useGpu) },
-                    enabled = !isCreatingNotebook,
+                    onClick = {
+                        val codeToCopy = KaggleServerTemplate.buildPythonScript(
+                            selectedModel = selectedModel,
+                            useGpu = useGpu,
+                            loadSource = loadSource,
+                            customHfRepo = customHfRepoInput
+                        )
+                        clipboardManager.setText(AnnotatedString(codeToCopy))
+                        Toast.makeText(
+                            context,
+                            "✅ کد پایتون کپی شد! در نوت‌بوک کگل پیست و اجرا کنید.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = StudioEmerald,
                         contentColor = Color(0xFF042018)
@@ -404,35 +498,11 @@ fun HomeScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(50.dp)
                 ) {
-                    if (isCreatingNotebook) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF042018))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("در حال ایجاد نوت‌بوک روی کگل...", fontWeight = FontWeight.Bold)
-                    } else {
-                        Icon(Icons.Rounded.AddCircleOutline, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("ایجاد سرور (ساخت نوت‌بوک کگل)", fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                if (!lastCreatedEditUrl.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lastCreatedEditUrl)))
-                            }
-                        },
-                        border = BorderStroke(1.dp, StudioEmerald),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = StudioEmerald, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("باز کردن مجدد نوت‌بوک ساخته‌شده در کگل", color = StudioEmerald)
-                    }
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("ایجاد و کپی کد پایتون", fontWeight = FontWeight.Bold)
                 }
 
                 if (!connectionMessage.isNullOrBlank()) {
@@ -446,7 +516,7 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // کادر وارد کردن آدرس کپی‌شده از کگل و دکمه تأیید برای ساخت کارت سرور
+                // کادر وارد کردن آدرس کپی‌شده از کگل و دکمه تأیید اتصال
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -477,7 +547,10 @@ fun HomeScreen(
                     )
 
                     Button(
-                        onClick = { onConfirmRegisterServer(selectedModel, useGpu, pendingServerUrlInput) },
+                        onClick = {
+                            val label = customHfRepoInput.trim().substringAfterLast("/")
+                            onConfirmRegisterServer(selectedModel, useGpu, pendingServerUrlInput, label)
+                        },
                         enabled = !isVerifyingServerUrl && pendingServerUrlInput.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = StudioBlue,
@@ -489,7 +562,7 @@ fun HomeScreen(
                         if (isVerifyingServerUrl) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
                         } else {
-                            Text("تأیید", fontWeight = FontWeight.Bold)
+                            Text("تأیید اتصال", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -560,24 +633,6 @@ fun HomeScreen(
                             }
                         }
                     }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // دکمه کپی کد پشتیبان
-                OutlinedButton(
-                    onClick = {
-                        val codeToCopy = KaggleServerTemplate.buildPythonScript(selectedModel, useGpu)
-                        clipboardManager.setText(AnnotatedString(codeToCopy))
-                        Toast.makeText(context, "کد پایتون در کلیپ‌بورد کپی شد", Toast.LENGTH_SHORT).show()
-                    },
-                    border = BorderStroke(1.dp, StudioBorder),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = StudioTextSecondary, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("کپی دستی کد پایتون (پشتیبان)", style = MaterialTheme.typography.labelMedium, color = StudioTextSecondary)
                 }
             }
         }
