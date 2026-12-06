@@ -114,12 +114,35 @@ class StudioPreferences(context: Context) {
         _selectedServerIdsFlow.value = Triple(selectedTextId, selectedImageId, selectedVideoId)
     }
 
-    fun saveGlobalMemory(memory: String) {
-        prefs.edit().putString("global_ai_memory", memory).apply()
+    fun saveCategorizedMemory(memory: CategorizedMemory) {
+        prefs.edit()
+            .putString("mem_personal_info", memory.personalInfo)
+            .putString("mem_skills_tools", memory.skillsAndTools)
+            .putString("mem_response_rules", memory.responseRules)
+            .putString("mem_active_projects", memory.activeProjects)
+            .apply()
     }
 
-    fun getGlobalMemory(): String {
-        return prefs.getString("global_ai_memory", "") ?: ""
+    fun getCategorizedMemory(): CategorizedMemory {
+        val legacy = prefs.getString("global_ai_memory", "") ?: ""
+        val personal = prefs.getString("mem_personal_info", "") ?: ""
+        val skills = prefs.getString("mem_skills_tools", "") ?: ""
+        val rules = prefs.getString("mem_response_rules", null)
+        val projects = prefs.getString("mem_active_projects", "") ?: ""
+
+        // مهاجرت خودکار حافظه قدیمی در صورت وجود و خالی بودن کلیدهای جدید
+        val resolvedRules = if (rules == null && legacy.isNotBlank()) {
+            legacy
+        } else {
+            rules ?: ""
+        }
+
+        return CategorizedMemory(
+            personalInfo = personal,
+            skillsAndTools = skills,
+            responseRules = resolvedRules,
+            activeProjects = projects
+        )
     }
 
     fun saveAppDefaultSettings(settings: AppDefaultSettings) {
