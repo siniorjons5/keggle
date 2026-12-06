@@ -100,6 +100,7 @@ fun ChatScreen(
     onCreateNewChat: () -> Unit,
     onSelectChatSession: (String) -> Unit,
     onDeleteChatSession: (String) -> Unit,
+    onRenameChatSession: (String, String) -> Unit,
     globalAiMemory: String,
     isMemoryDialogOpen: Boolean,
     onOpenMemoryDialog: () -> Unit,
@@ -133,8 +134,11 @@ fun ChatScreen(
     // دیالوگ تنظیمات اختصاصی همین چت
     if (isChatSettingsOpen && activeSession != null) {
         PerChatSettingsDialog(
+            currentTitle = activeSession.title,
             currentSettings = activeSession.settings,
             onDismiss = onCloseChatSettings,
+            onRename = { newTitle -> onRenameChatSession(activeSession.id, newTitle) },
+            onResetDefaults = { onSaveChatSettings(ChatSettings()) },
             onSave = onSaveChatSettings
         )
     }
@@ -644,15 +648,20 @@ fun ChatScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PerChatSettingsDialog(
+    currentTitle: String,
     currentSettings: ChatSettings,
     onDismiss: () -> Unit,
+    onRename: (String) -> Unit,
+    onResetDefaults: () -> Unit,
     onSave: (ChatSettings) -> Unit
 ) {
+    var titleDraft by remember(currentTitle) { mutableStateOf(currentTitle) }
     var customPrompt by remember(currentSettings) { mutableStateOf(currentSettings.customSystemPrompt) }
     var selectedTone by remember(currentSettings) { mutableStateOf(currentSettings.tone) }
     var contextCount by remember(currentSettings) { mutableStateOf(currentSettings.contextMessagesCount.toFloat()) }
     var useGlobalMem by remember(currentSettings) { mutableStateOf(currentSettings.useGlobalMemory) }
     var temperature by remember(currentSettings) { mutableStateOf(currentSettings.temperature) }
+    var topP by remember(currentSettings) { mutableStateOf(currentSettings.topP) }
     var maxTokens by remember(currentSettings) { mutableStateOf(currentSettings.maxTokens.toFloat()) }
     var disableThinking by remember(currentSettings) { mutableStateOf(currentSettings.disableThinking) }
 
@@ -685,6 +694,16 @@ fun PerChatSettingsDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                OutlinedTextField(
+                    value = titleDraft,
+                    onValueChange = { titleDraft = it },
+                    singleLine = true,
+                    label = { Text("عنوان این گفتگو", style = MaterialTheme.typography.labelSmall) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 Text("قالب‌های آماده شخصیت:", style = MaterialTheme.typography.labelMedium, color = StudioTextPrimary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     presets.forEach { (title, prompt) ->
@@ -768,6 +787,20 @@ fun PerChatSettingsDialog(
                 }
 
                 Column {
+                    val topPFormatted = String.format("%.2f", topP)
+                    Text(
+                        text = "تنوع واژگان (Top-P): $topPFormatted",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = StudioTextPrimary
+                    )
+                    Slider(
+                        value = topP,
+                        onValueChange = { topP = it },
+                        valueRange = 0.1f..1.0f
+                    )
+                }
+
+                Column {
                     Text(
                         text = "حداکثر طول پاسخ (Max Tokens): ${maxTokens.toInt()}",
                         style = MaterialTheme.typography.labelMedium,
@@ -806,6 +839,7 @@ fun PerChatSettingsDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    onRename(titleDraft)
                     onSave(
                         ChatSettings(
                             customSystemPrompt = customPrompt,
@@ -813,6 +847,7 @@ fun PerChatSettingsDialog(
                             contextMessagesCount = contextCount.toInt(),
                             useGlobalMemory = useGlobalMem,
                             temperature = (temperature * 10f).toInt() / 10f,
+                            topP = (topP * 100f).toInt() / 100f,
                             maxTokens = maxTokens.toInt(),
                             disableThinking = disableThinking
                         )
@@ -825,8 +860,13 @@ fun PerChatSettingsDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("بستن", color = StudioTextSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onResetDefaults) {
+                    Text("بازنشانی", color = StudioAmber)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("بستن", color = StudioTextSecondary)
+                }
             }
         }
     )
