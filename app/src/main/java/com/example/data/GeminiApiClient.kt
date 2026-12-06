@@ -14,7 +14,8 @@ data class GeminiChatResponse(
     val reply: String,
     val totalTokensUsed: Int,
     val webSearchUsed: Boolean,
-    val sources: List<String> = emptyList()
+    val sources: List<String> = emptyList(),
+    val usedKeyIndex: Int = 0
 )
 
 class GeminiApiClient {
@@ -27,7 +28,7 @@ class GeminiApiClient {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    /** دریافت خودکار لیست مدل‌های فعال از سرور گوگل برای حل مشکل تغییر نام دوره‌ای مدل‌ها */
+    /** دریافت خودکار لیست مدل‌های فعال از سرور گوگل */
     suspend fun fetchAvailableModels(apiKey: String): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanKey = apiKey.trim()
@@ -69,9 +70,9 @@ class GeminiApiClient {
         }
     }
 
-    /** تست اتصال و اعتبار کلید و نام مدل با یک درخواست سبک */
+    /** تست اتصال و اعتبار یک کلید مشخص */
     suspend fun testConnection(apiKey: String, modelName: String): Result<Int> = withContext(Dispatchers.IO) {
-        sendChat(
+        sendSingleKeyChat(
             apiKey = apiKey,
             modelName = modelName,
             message = "Reply with OK only.",
@@ -84,8 +85,79 @@ class GeminiApiClient {
         ).map { it.totalTokensUsed }
     }
 
-    /** ارسال مستقیم پیام به Gemini API همراه با تاریخچه، حافظه و جستجوی زنده گوگل */
-    suspend fun sendChat(
+    /**
+     * ارسال پیام با چرخش خودکار روی لیست کلیدها (Multi-Key Rotation):
+     * شروع از startIndex؛ اگر کلیدی سهمیه‌اش تمام شده یا نامعتبر باشد، سراغ کلید بعدی می‌رود.
+     */
+    suspend fun sendChatWithFallback(
+        apiKeys: List<String>,
+        startIndex: Int,
+        modelName: String,
+        message: String,
+        history: List<ChatMessage>,
+        systemPrompt: String,
+        webSearch: Boolean,
+        temperature: Float,
+        topP: Float,
+        maxTokens: Int
+    ): Result<GeminiChatResponse> = withContext(Dispatchers.IO) {
+        val validKeys = apiKeys.map { it.trim() }.filter { it.isNotBlank() }
+        if (validKeys.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("هیچ کلید API گوگلی ثبت نشده است."))
+        }
+
+        val total = validKeys.size
+        val safeStart = startIndex.coerceIn(0, total - 1)
+        var lastError: Throwable? = null
+
+        for (offset in 0 until total) {
+            val currentIndex = (safeStart + offset) % total
+            val currentKey = validKeys[currentIndex]
+
+            val attempt = sendSingleKeyChat(
+                apiKey = currentKey,
+                modelName = modelName,
+                message = message,
+                history = history,
+                systemPrompt = systemPrompt,
+                webSearch = webSearch,
+                temperature = temperature,
+                topP = topP,
+                maxTokens = maxTokens
+            )
+
+            if (attempt.isSuccess) {
+                return@withContext attempt.map { it.copy(usedKeyIndex = currentIndex) }
+            }
+
+            val err = attempt.exceptionOrNull()
+            lastError = err
+            val msg = err?.message.orEmpty()
+
+            // بررسی اینکه آیا خطا مربوط به اتمام سهمیه، محدودیت نرخ یا نامعتبر بودن کلید است تا سراغ کلید بعدی برویم
+            val isSwitchableKeyError = msg.contains("429") ||
+                msg.contains("quota", ignoreCase = true) ||
+                msg.contains("rate", ignoreCase = true) ||
+                msg.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||
+                msg.contains("API_KEY_INVALID", ignoreCase = true) ||
+                msg.contains("API key not valid", ignoreCase = true) ||
+                msg.contains("403") ||
+                msg.contains("401")
+
+            if (!isSwitchableKeyError) {
+                return@withContext Result.failure(err ?: IllegalStateException("خطای نامشخص در Gemini API"))
+            }
+        }
+
+        Result.failure(
+            IllegalStateException(
+                "تمام کلیدهای API ثبت‌شده ($total کلید) با خطای سهمیه یا عدم دسترسی مواجه شدند.\nآخرین خطا: ${lastError?.message}"
+            )
+        )
+    }
+
+    /** ارسال درخواست با یک کلید مشخص (همراه با Fallback خودکار در صورت عدم پشتیبانی از Google Search Grounding) */
+    private suspend fun sendSingleKeyChat(
         apiKey: String,
         modelName: String,
         message: String,
@@ -148,10 +220,25 @@ class GeminiApiClient {
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
+                    // اگر فقط ابزار جستجوی وب روی این پلن رایگان سهمیه ندارد، چت را بدون ابزار امتحان کن
+                    if (webSearch && (body.contains("grounding", ignoreCase = true) || body.contains("search", ignoreCase = true))) {
+                        return@withContext sendSingleKeyChat(
+                            apiKey = apiKey,
+                            modelName = modelName,
+                            message = message,
+                            history = history,
+                            systemPrompt = systemPrompt,
+                            webSearch = false,
+                            temperature = temperature,
+                            topP = topP,
+                            maxTokens = maxTokens
+                        )
+                    }
+
                     val errMsg = runCatching {
                         JSONObject(body).optJSONObject("error")?.optString("message")
                     }.getOrNull() ?: "HTTP ${resp.code}"
-                    throw IllegalStateException("خطای Gemini API: $errMsg")
+                    throw IllegalStateException("خطای Gemini API (${resp.code}): $errMsg")
                 }
 
                 val json = JSONObject(body)
@@ -166,7 +253,6 @@ class GeminiApiClient {
                     }
                 }.trim()
 
-                // استخراج لینک‌های جستجوی وب گوگل در صورت وجود
                 val groundingChunks = firstCandidate
                     ?.optJSONObject("groundingMetadata")
                     ?.optJSONArray("groundingChunks")
