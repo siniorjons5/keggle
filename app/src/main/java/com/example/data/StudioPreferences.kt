@@ -1,20 +1,11 @@
 package com.example.data
 
 import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
-
-private val Context.studioDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "mobile_ai_studio_prefs"
-)
 
 data class SavedServerUrls(
     val textUrl: String = "",
@@ -22,107 +13,210 @@ data class SavedServerUrls(
     val videoUrl: String = ""
 )
 
-class StudioPreferences(private val context: Context) {
+class StudioPreferences(context: Context) {
 
-    private object Keys {
-        val LEGACY_SERVER_URL = stringPreferencesKey("kaggle_tunnel_url")
-        val TEXT_SERVER_URL = stringPreferencesKey("kaggle_text_tunnel_url")
-        val IMAGE_SERVER_URL = stringPreferencesKey("kaggle_image_tunnel_url")
-        val VIDEO_SERVER_URL = stringPreferencesKey("kaggle_video_tunnel_url")
-        val WEB_SEARCH_ENABLED = booleanPreferencesKey("web_search_enabled")
-        val DYNAMIC_SERVERS_JSON = stringPreferencesKey("dynamic_servers_json")
-        val SELECTED_TEXT_SRV_ID = stringPreferencesKey("selected_text_srv_id")
-        val SELECTED_IMAGE_SRV_ID = stringPreferencesKey("selected_image_srv_id")
-        val SELECTED_VIDEO_SRV_ID = stringPreferencesKey("selected_video_srv_id")
-    }
+    private val prefs = context.getSharedPreferences("mobile_ai_studio_prefs", Context.MODE_PRIVATE)
 
-    val dynamicServersFlow: Flow<List<DynamicServer>> = context.studioDataStore.data.map { prefs ->
-        val raw = prefs[Keys.DYNAMIC_SERVERS_JSON].orEmpty()
-        if (raw.isBlank()) return@map emptyList()
-        runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    val cat = runCatching {
-                        GeneratorCategory.valueOf(obj.getString("category"))
-                    }.getOrDefault(GeneratorCategory.TEXT)
-                    add(
-                        DynamicServer(
-                            id = obj.getString("id"),
-                            serverNumber = obj.getInt("serverNumber"),
-                            category = cat,
-                            modelId = obj.getString("modelId"),
-                            modelName = obj.getString("modelName"),
-                            useGpu = obj.getBoolean("useGpu"),
-                            url = obj.getString("url")
-                        )
-                    )
-                }
-            }
-        }.getOrDefault(emptyList())
-    }
+    private val _serverUrlsFlow = MutableStateFlow(readServerUrls())
+    val serverUrlsFlow: Flow<SavedServerUrls> = _serverUrlsFlow.asStateFlow()
 
-    val selectedServerIdsFlow: Flow<Triple<String?, String?, String?>> = context.studioDataStore.data.map { prefs ->
-        Triple(
-            prefs[Keys.SELECTED_TEXT_SRV_ID],
-            prefs[Keys.SELECTED_IMAGE_SRV_ID],
-            prefs[Keys.SELECTED_VIDEO_SRV_ID]
+    private val _webSearchFlow = MutableStateFlow(prefs.getBoolean("web_search_enabled", true))
+    val webSearchFlow: Flow<Boolean> = _webSearchFlow.asStateFlow()
+
+    private val _dynamicServersFlow = MutableStateFlow(readDynamicServers())
+    val dynamicServersFlow: Flow<List<DynamicServer>> = _dynamicServersFlow.asStateFlow()
+
+    private val _selectedServerIdsFlow = MutableStateFlow(readSelectedServerIds())
+    val selectedServerIdsFlow: Flow<Triple<String?, String?, String?>> = _selectedServerIdsFlow.asStateFlow()
+
+    private fun readServerUrls(): SavedServerUrls {
+        return SavedServerUrls(
+            textUrl = prefs.getString("text_server_url", "") ?: "",
+            imageUrl = prefs.getString("image_server_url", "") ?: "",
+            videoUrl = prefs.getString("video_server_url", "") ?: ""
         )
     }
 
-    suspend fun saveDynamicServers(
+    fun saveAllServerUrls(textUrl: String, imageUrl: String, videoUrl: String) {
+        prefs.edit()
+            .putString("text_server_url", textUrl)
+            .putString("image_server_url", imageUrl)
+            .putString("video_server_url", videoUrl)
+            .apply()
+        _serverUrlsFlow.value = SavedServerUrls(textUrl, imageUrl, videoUrl)
+    }
+
+    fun saveWebSearchEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("web_search_enabled", enabled).apply()
+        _webSearchFlow.value = enabled
+    }
+
+    private fun readSelectedServerIds(): Triple<String?, String?, String?> {
+        return Triple(
+            prefs.getString("selected_text_server_id", null),
+            prefs.getString("selected_image_server_id", null),
+            prefs.getString("selected_video_server_id", null)
+        )
+    }
+
+    private fun readDynamicServers(): List<DynamicServer> {
+        val raw = prefs.getString("dynamic_servers_json", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<DynamicServer>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                list.add(
+                    DynamicServer(
+                        id = o.getString("id"),
+                        serverNumber = o.optInt("serverNumber", i + 1),
+                        category = runCatching {
+                            GeneratorCategory.valueOf(o.getString("category"))
+                        }.getOrDefault(GeneratorCategory.TEXT),
+                        modelId = o.optString("modelId", ""),
+                        modelName = o.optString("modelName", "Server"),
+                        useGpu = o.optBoolean("useGpu", false),
+                        url = o.getString("url")
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveDynamicServers(
         servers: List<DynamicServer>,
         selectedTextId: String?,
         selectedImageId: String?,
         selectedVideoId: String?
     ) {
         val arr = JSONArray()
-        servers.forEach { srv ->
-            arr.put(
-                JSONObject().apply {
-                    put("id", srv.id)
-                    put("serverNumber", srv.serverNumber)
-                    put("category", srv.category.name)
-                    put("modelId", srv.modelId)
-                    put("modelName", srv.modelName)
-                    put("useGpu", srv.useGpu)
-                    put("url", srv.url)
+        servers.forEach { s ->
+            val o = JSONObject()
+            o.put("id", s.id)
+            o.put("serverNumber", s.serverNumber)
+            o.put("category", s.category.name)
+            o.put("modelId", s.modelId)
+            o.put("modelName", s.modelName)
+            o.put("useGpu", s.useGpu)
+            o.put("url", s.url)
+            arr.put(o)
+        }
+        prefs.edit()
+            .putString("dynamic_servers_json", arr.toString())
+            .putString("selected_text_server_id", selectedTextId)
+            .putString("selected_image_server_id", selectedImageId)
+            .putString("selected_video_server_id", selectedVideoId)
+            .apply()
+        _dynamicServersFlow.value = servers
+        _selectedServerIdsFlow.value = Triple(selectedTextId, selectedImageId, selectedVideoId)
+    }
+
+    fun saveGlobalMemory(memory: String) {
+        prefs.edit().putString("global_ai_memory", memory).apply()
+    }
+
+    fun getGlobalMemory(): String {
+        return prefs.getString("global_ai_memory", "") ?: ""
+    }
+
+    fun saveChatSessions(sessions: List<ChatSession>, activeId: String?) {
+        val arr = JSONArray()
+        sessions.forEach { session ->
+            val obj = JSONObject()
+            obj.put("id", session.id)
+            obj.put("title", session.title)
+            obj.put("updatedAtMillis", session.updatedAtMillis)
+
+            val sObj = JSONObject()
+            sObj.put("customSystemPrompt", session.settings.customSystemPrompt)
+            sObj.put("tone", session.settings.tone.name)
+            sObj.put("contextMessagesCount", session.settings.contextMessagesCount)
+            sObj.put("useGlobalMemory", session.settings.useGlobalMemory)
+            sObj.put("temperature", session.settings.temperature.toDouble())
+            sObj.put("maxTokens", session.settings.maxTokens)
+            sObj.put("disableThinking", session.settings.disableThinking)
+            obj.put("settings", sObj)
+
+            val msgArr = JSONArray()
+            session.messages.forEach { m ->
+                val mObj = JSONObject()
+                mObj.put("id", m.id)
+                mObj.put("isUser", m.isUser)
+                mObj.put("text", m.text)
+                mObj.put("webSearchUsed", m.webSearchUsed)
+                mObj.put("timestampMillis", m.timestampMillis)
+                val srcArr = JSONArray()
+                m.sources.forEach { srcArr.put(it) }
+                mObj.put("sources", srcArr)
+                msgArr.put(mObj)
+            }
+            obj.put("messages", msgArr)
+            arr.put(obj)
+        }
+        prefs.edit()
+            .putString("saved_chat_sessions_json", arr.toString())
+            .putString("active_chat_session_id", activeId)
+            .apply()
+    }
+
+    fun loadChatSessions(): Pair<List<ChatSession>, String?> {
+        val raw = prefs.getString("saved_chat_sessions_json", null) ?: return Pair(emptyList(), null)
+        val activeId = prefs.getString("active_chat_session_id", null)
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<ChatSession>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+
+                val sObj = obj.optJSONObject("settings")
+                val loadedSettings = if (sObj != null) {
+                    ChatSettings(
+                        customSystemPrompt = sObj.optString("customSystemPrompt", ""),
+                        tone = runCatching { AiTone.valueOf(sObj.optString("tone", "DEFAULT")) }.getOrDefault(AiTone.DEFAULT),
+                        contextMessagesCount = sObj.optInt("contextMessagesCount", 8),
+                        useGlobalMemory = sObj.optBoolean("useGlobalMemory", true),
+                        temperature = sObj.optDouble("temperature", 0.7).toFloat(),
+                        maxTokens = sObj.optInt("maxTokens", 750),
+                        disableThinking = sObj.optBoolean("disableThinking", false)
+                    )
+                } else ChatSettings()
+
+                val msgArr = obj.getJSONArray("messages")
+                val msgs = mutableListOf<ChatMessage>()
+                for (j in 0 until msgArr.length()) {
+                    val mObj = msgArr.getJSONObject(j)
+                    val srcArr = mObj.optJSONArray("sources")
+                    val srcs = mutableListOf<String>()
+                    if (srcArr != null) {
+                        for (k in 0 until srcArr.length()) srcs.add(srcArr.getString(k))
+                    }
+                    msgs.add(
+                        ChatMessage(
+                            id = mObj.getString("id"),
+                            isUser = mObj.getBoolean("isUser"),
+                            text = mObj.getString("text"),
+                            webSearchUsed = mObj.optBoolean("webSearchUsed", false),
+                            sources = srcs,
+                            timestampMillis = mObj.optLong("timestampMillis", System.currentTimeMillis())
+                        )
+                    )
                 }
-            )
-        }
-        context.studioDataStore.edit { prefs ->
-            prefs[Keys.DYNAMIC_SERVERS_JSON] = arr.toString()
-            if (selectedTextId != null) prefs[Keys.SELECTED_TEXT_SRV_ID] = selectedTextId else prefs.remove(Keys.SELECTED_TEXT_SRV_ID)
-            if (selectedImageId != null) prefs[Keys.SELECTED_IMAGE_SRV_ID] = selectedImageId else prefs.remove(Keys.SELECTED_IMAGE_SRV_ID)
-            if (selectedVideoId != null) prefs[Keys.SELECTED_VIDEO_SRV_ID] = selectedVideoId else prefs.remove(Keys.SELECTED_VIDEO_SRV_ID)
-        }
-    }
-
-    val serverUrlsFlow: Flow<SavedServerUrls> = context.studioDataStore.data.map { prefs ->
-        val legacy = prefs[Keys.LEGACY_SERVER_URL].orEmpty()
-        SavedServerUrls(
-            textUrl = prefs[Keys.TEXT_SERVER_URL]?.takeIf { it.isNotBlank() } ?: legacy,
-            imageUrl = prefs[Keys.IMAGE_SERVER_URL].orEmpty(),
-            videoUrl = prefs[Keys.VIDEO_SERVER_URL].orEmpty()
-        )
-    }
-
-    val webSearchFlow: Flow<Boolean> = context.studioDataStore.data.map { prefs ->
-        prefs[Keys.WEB_SEARCH_ENABLED] ?: true
-    }
-
-    suspend fun saveAllServerUrls(textUrl: String, imageUrl: String, videoUrl: String) {
-        context.studioDataStore.edit { prefs ->
-            prefs[Keys.TEXT_SERVER_URL] = textUrl.trim().trimEnd('/')
-            prefs[Keys.IMAGE_SERVER_URL] = imageUrl.trim().trimEnd('/')
-            prefs[Keys.VIDEO_SERVER_URL] = videoUrl.trim().trimEnd('/')
-        }
-    }
-
-    suspend fun saveWebSearchEnabled(enabled: Boolean) {
-        context.studioDataStore.edit { prefs ->
-            prefs[Keys.WEB_SEARCH_ENABLED] = enabled
+                list.add(
+                    ChatSession(
+                        id = obj.getString("id"),
+                        title = obj.getString("title"),
+                        messages = msgs,
+                        settings = loadedSettings,
+                        updatedAtMillis = obj.optLong("updatedAtMillis", System.currentTimeMillis())
+                    )
+                )
+            }
+            Pair(list, activeId)
+        } catch (_: Exception) {
+            Pair(emptyList(), null)
         }
     }
 }
