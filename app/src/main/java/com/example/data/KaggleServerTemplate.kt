@@ -302,31 +302,59 @@ object KaggleServerTemplate {
         )
     )
 
-    fun buildPythonScript(selectedModel: AiModelSpec, driveFolderId: String = ""): String {
-        val cleanDriveId = driveFolderId.trim()
-        val hasDrive = cleanDriveId.isNotEmpty()
+    private fun buildCopyCardSnippet(modelName: String, computeMode: String): String {
+        val safeTitle = modelName.replace("\"", "'")
+        return """
+from IPython.display import display, HTML
+display(HTML(f'''
+<div dir="rtl" style="background:#0f172a;border:2px solid #10b981;border-radius:14px;padding:16px;margin:12px 0;font-family:Tahoma,sans-serif;color:#f8fafc;">
+    <div style="font-size:15px;font-weight:bold;color:#34d399;margin-bottom:8px;">
+        🚀 سرور $safeTitle ($computeMode) آماده اتصال است!
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#1e293b;padding:10px;border-radius:10px;border:1px solid #334155;">
+        <input id="cf_tunnel_url" type="text" value="{tunnel_url}" readonly
+               style="flex:1;min-width:220px;background:transparent;border:none;color:#38bdf8;font-family:monospace;font-size:13px;direction:ltr;outline:none;">
+        <button id="copy_cf_btn"
+                onclick="
+                    var inp = document.getElementById('cf_tunnel_url');
+                    inp.select();
+                    inp.setSelectionRange(0, 99999);
+                    if (navigator.clipboard) {{ navigator.clipboard.writeText(inp.value); }}
+                    else {{ document.execCommand('copy'); }}
+                    this.innerText = '✅ کپی شد!';
+                    this.style.background = '#059669';
+                "
+                style="background:#0284c7;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:13px;font-weight:bold;cursor:pointer;">
+            📋 کپی آدرس سرور
+        </button>
+    </div>
+</div>
+'''))
+""".trimIndent()
+    }
+
+    fun buildPythonScript(selectedModel: AiModelSpec, useGpu: Boolean = !selectedModel.isCpuOnly): String {
         val isTextOnly = selectedModel.category == GeneratorCategory.TEXT
         val isCpuGguf = selectedModel.pipelineKey == "llm_gguf_cpu"
+        val computeLabel = if (useGpu) "GPU" else "CPU"
+        val copyUiSnippet = buildCopyCardSnippet(selectedModel.name, computeLabel)
 
-        // اگر مدل متنی CPU (GGUF) انتخاب شده باشد، اسکریپت سبک بدون نیاز به GPU تولید می‌شود
         if (isCpuGguf) {
             return """
 # ============================================================
-# استودیو هوشمند همراه (Mobile AI Studio) - Kaggle CPU Text Server
-# مدل اختصاصی: ${selectedModel.name}
-# تنظیمات Kaggle: Accelerator = None (CPU رایگان) | Internet = On
+# استودیو هوشمند همراه (Mobile AI Studio) - Kaggle GGUF Server
+# مدل اختصاصی: ${selectedModel.name} ($computeLabel)
 # ============================================================
-import os, sys, glob, uuid, time, threading, subprocess, re
+import os, sys, time, threading, subprocess, re
 from pathlib import Path
 from typing import Optional, List
 
-os.makedirs("/kaggle/working/hf_cache", exist_ok=True)
-os.makedirs("/kaggle/working/tmp_sys", exist_ok=True)
-os.environ["HF_HUB_DISABLE_XET"] = "1"
-os.environ["HF_HOME"] = "/kaggle/working/hf_cache"
-os.environ["TMPDIR"] = "/kaggle/working/tmp_sys"
-
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "fastapi", "uvicorn", "llama-cpp-python", "huggingface_hub", "duckduckgo-search"], check=False)
+subprocess.run([
+    sys.executable, "-m", "pip", "install", "-q",
+    "llama-cpp-python",
+    "--extra-index-url", "https://abetlen.github.io/llama-cpp-python/whl/cpu"
+], check=False)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "fastapi", "uvicorn", "duckduckgo-search"], check=False)
 subprocess.run(["wget", "-q", "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", "-O", "cloudflared"], check=False)
 subprocess.run(["chmod", "+x", "cloudflared"], check=False)
 
@@ -334,34 +362,28 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from llama_cpp import Llama
+import uvicorn
 
-OUTPUT_DIR = Path("/kaggle/working/outputs")
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+gguf_files = []
+for root, dirs, files in os.walk("/kaggle/input", followlinks=True):
+    for f in files:
+        if f.lower().endswith(".gguf"):
+            gguf_files.append(os.path.join(root, f))
 
-SELECTED_SOURCE = "/kaggle/input/${selectedModel.kaggleSlug}/pytorch/default/1"
+if not gguf_files:
+    raise FileNotFoundError("❌ هیچ فایل .gguf در /kaggle/input پیدا نشد! مدل را در Input اضافه کنید.")
 
-def resolve_gguf_file(source_path: str) -> str:
-    if os.path.isfile(source_path) and source_path.endswith(".gguf"):
-        return source_path
-    if os.path.isdir(source_path):
-        matches = glob.glob(os.path.join(source_path, "**", "*.gguf"), recursive=True)
-        if matches:
-            return matches[0]
-    from huggingface_hub import list_repo_files, hf_hub_download
-    files = [f for f in list_repo_files("${selectedModel.repoId}") if f.endswith(".gguf")]
-    target_file = next((f for f in files if "Q4_K_M" in f), files[0])
-    return hf_hub_download(repo_id="${selectedModel.repoId}", filename=target_file)
-
-GGUF_FILE_PATH = resolve_gguf_file(SELECTED_SOURCE)
-print(f"⏳ در حال بارگذاری مدل متنی GGUF روی CPU رایگان: {GGUF_FILE_PATH}")
+GGUF_FILE_PATH = gguf_files[0]
+print(f"⚡ بارگذاری مدل متنی از Input: {GGUF_FILE_PATH}")
 
 llm = Llama(
     model_path=GGUF_FILE_PATH,
     n_ctx=4096,
     n_threads=os.cpu_count() or 4,
+    n_gpu_layers=${if (useGpu) "-1" else "0"},
     verbose=False
 )
-print("✅ سرور متنی بدون گرافیک (CPU) آماده است!")
+print("✅ سرور متنی آماده است!")
 
 def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, disable_thinking: bool = False) -> str:
     final_user = ("/no_think\n" + user_prompt) if disable_thinking else user_prompt
@@ -377,7 +399,7 @@ def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, di
     reply = res["choices"][0]["message"]["content"] or ""
     return re.sub(r"<think>.*?(?:</think>|$)", "", reply, flags=re.DOTALL).strip()
 
-app = FastAPI(title="Mobile AI Studio CPU Text Backend")
+app = FastAPI(title="Mobile AI Studio Text Backend")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 class ChatRequest(BaseModel):
@@ -393,8 +415,8 @@ class TranslateRequest(BaseModel):
 def health():
     return {
         "status": "ok",
-        "gpu": "CPU Free | ${selectedModel.name}",
-        "vram": "0GB (CPU Mode)",
+        "gpu": "$computeLabel | ${selectedModel.name}",
+        "vram": "${if (useGpu) "30GB VRAM" else "0GB (CPU Mode)"}",
         "ram": "30GB RAM",
         "outputs_count": 0
     }
@@ -433,16 +455,14 @@ def shutdown_server():
     threading.Thread(target=_kill, daemon=True).start()
     return {"status": "shutting_down"}
 
-import uvicorn
 threading.Thread(target=lambda: uvicorn.run(app, host="0.0.0.0", port=8000, log_level="warning"), daemon=True).start()
 proc = subprocess.Popen(["./cloudflared", "tunnel", "--url", "http://127.0.0.1:8000"], stderr=subprocess.PIPE, text=True)
 for line in proc.stderr:
     m = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", line)
     if m:
-        print("\n" + "="*55)
-        print("🚀 لینک سرور متنی CPU آماده است! در اپلیکیشن وارد کنید:")
-        print(m.group(0))
-        print("="*55 + "\n")
+        tunnel_url = m.group(0)
+        print(f"\n🚀 لینک سرور آماده است: {tunnel_url}\n")
+${copyUiSnippet.prependIndent("        ")}
         break
 proc.wait()
 """.trimIndent()
@@ -494,17 +514,11 @@ proc.wait()
             "sdxl_lightning_new" -> """
     from diffusers import StableDiffusionXLPipeline, UNet2DConditionModel, EulerDiscreteScheduler
     from safetensors.torch import load_file
-    if MEDIA_SOURCE.startswith("/kaggle/input/"):
-        base_repo = MEDIA_SOURCE
-        ckpt_path = f"{MEDIA_SOURCE}/sdxl_lightning_4step_unet.safetensors"
-    else:
-        from huggingface_hub import hf_hub_download
-        base_repo = "stabilityai/stable-diffusion-xl-base-1.0"
-        ckpt_path = hf_hub_download(MEDIA_SOURCE, "sdxl_lightning_4step_unet.safetensors")
-    unet = UNet2DConditionModel.from_config(base_repo, subfolder="unet").to("cuda:0", torch.float16)
+    ckpt_path = f"{MEDIA_SOURCE}/sdxl_lightning_4step_unet.safetensors"
+    unet = UNet2DConditionModel.from_config(MEDIA_SOURCE, subfolder="unet").to("cuda:0", torch.float16)
     unet.load_state_dict(load_file(ckpt_path, device="cuda:0"))
     media_pipe = StableDiffusionXLPipeline.from_pretrained(
-        base_repo,
+        MEDIA_SOURCE,
         unet=unet,
         torch_dtype=torch.float16,
         variant="fp16"
@@ -542,21 +556,10 @@ proc.wait()
         media_pipe.enable_vae_tiling()"""
             "ltx_video_2b" -> """
     from diffusers import LTXImageToVideoPipeline, LTXPipeline
-    from transformers import T5EncoderModel, T5TokenizerFast
-    if MEDIA_SOURCE.startswith("/kaggle/input/") and not os.path.exists(f"{MEDIA_SOURCE}/text_encoder"):
-        text_encoder = T5EncoderModel.from_pretrained("google/t5-v1_1-xxl", torch_dtype=torch.bfloat16)
-        tokenizer_t5 = T5TokenizerFast.from_pretrained("google/t5-v1_1-xxl")
-        media_pipe = LTXPipeline.from_pretrained(
-            MEDIA_SOURCE,
-            text_encoder=text_encoder,
-            tokenizer=tokenizer_t5,
-            torch_dtype=torch.bfloat16
-        )
-    else:
-        try:
-            media_pipe = LTXPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-        except Exception:
-            media_pipe = LTXImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+    try:
+        media_pipe = LTXPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
+    except Exception:
+        media_pipe = LTXImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
     media_pipe.enable_model_cpu_offload()
     if hasattr(media_pipe, "enable_vae_tiling"):
         media_pipe.enable_vae_tiling()"""
@@ -564,49 +567,16 @@ proc.wait()
     media_pipe = None"""
         }
 
-        val sourceResolutionSnippet = if (hasDrive) {
-            val expectedSubfolder = selectedModel.repoId.replace("/", "__")
-            """
-import gdown, requests
-from bs4 import BeautifulSoup
-
-LOCAL_MODEL_DIR = "/kaggle/working/models_cache/$expectedSubfolder"
-os.makedirs("/kaggle/working/models_cache", exist_ok=True)
-
-def find_child_folder_id(parent_id: str, target_name: str):
-    url = f"https://drive.google.com/drive/folders/{parent_id}"
-    resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
-    soup = BeautifulSoup(resp.text, "html.parser")
-    for el in soup.find_all(attrs={"data-id": True}):
-        if target_name in el.get_text(" ", strip=True):
-            return el["data-id"]
-    m = re.search(r'"([a-zA-Z0-9_-]{25,})"[^\{\}]*?"' + re.escape(target_name) + r'"', resp.text)
-    if m:
-        return m.group(1)
-    m2 = re.search(r'"' + re.escape(target_name) + r'"[^\{\}]*?"([a-zA-Z0-9_-]{25,})"', resp.text)
-    return m2.group(1) if m2 else None
-
-if not os.path.exists(LOCAL_MODEL_DIR):
-    print("🔍 در حال یافتن آیدی اختصاصی پوشه '$expectedSubfolder' در Google Drive...")
-    target_folder_id = find_child_folder_id("$cleanDriveId", "$expectedSubfolder")
-    if not target_folder_id:
-        raise RuntimeError("پوشه '$expectedSubfolder' در این مسیر گوگل درایو پیدا نشد!")
-    print(f"📥 در حال دانلود مستقیم مدل (ID: {target_folder_id})...")
-    gdown.download_folder(id=target_folder_id, output=LOCAL_MODEL_DIR, quiet=False, use_cookies=False)
-
-SELECTED_SOURCE = LOCAL_MODEL_DIR
+        val inputDiscoveryBlock = """
+found_dirs = []
+for root, dirs, files in os.walk("/kaggle/input", followlinks=True):
+    if "model_index.json" in files or "config.json" in files:
+        found_dirs.append(root)
+if not found_dirs:
+    raise FileNotFoundError("❌ پوشه مدل در /kaggle/input پیدا نشد! مدل را در بخش Input متصل کنید.")
+SELECTED_SOURCE = found_dirs[0]
+print(f"⚡ مدل مستقیماً از Input بارگذاری می‌شود: {SELECTED_SOURCE}")
 """
-        } else {
-            """
-KAGGLE_PRIVATE_PATH = "/kaggle/input/${selectedModel.kaggleSlug}/pytorch/default/1"
-if os.path.exists(KAGGLE_PRIVATE_PATH) and any(os.scandir(KAGGLE_PRIVATE_PATH)):
-    SELECTED_SOURCE = KAGGLE_PRIVATE_PATH
-    print(f"⚡ مدل آماده از Kaggle Private Models بارگذاری می‌شود: {SELECTED_SOURCE}")
-else:
-    SELECTED_SOURCE = "${selectedModel.repoId}"
-    print(f"🌐 مدل از Hugging Face بارگذاری می‌شود: {SELECTED_SOURCE}")
-"""
-        }
 
         val modelLoaderSection = if (isTextOnly) {
             """
@@ -667,19 +637,14 @@ def get_media_pipe():
 # ============================================================
 # استودیو هوشمند همراه (Mobile AI Studio) - Kaggle Dedicated Server
 # مدل اختصاصی: ${selectedModel.name} (${selectedModel.paramsBillion})
-# تنظیمات Kaggle: Accelerator = GPU T4 x2 | Internet = On
 # ============================================================
 import os, sys, uuid, time, threading, subprocess, re, gc
 
-os.makedirs("/kaggle/working/hf_cache", exist_ok=True)
 os.makedirs("/kaggle/working/tmp_sys", exist_ok=True)
-os.environ["HF_HUB_DISABLE_XET"] = "1"
-os.environ["HF_HOME"] = "/kaggle/working/hf_cache"
-os.environ["HF_HUB_CACHE"] = "/kaggle/working/hf_cache"
 os.environ["TMPDIR"] = "/kaggle/working/tmp_sys"
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "fastapi", "uvicorn", "python-multipart", "duckduckgo-search", "pillow", "gdown", "beautifulsoup4", "accelerate", "bitsandbytes", "transformers", "diffusers", "sentencepiece", "protobuf", "peft", "imageio[ffmpeg]"], check=False)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "fastapi", "uvicorn", "python-multipart", "duckduckgo-search", "pillow", "accelerate", "bitsandbytes", "transformers", "diffusers", "sentencepiece", "protobuf", "peft", "imageio[ffmpeg]"], check=False)
 subprocess.run(["wget", "-q", "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", "-O", "cloudflared"], check=False)
 subprocess.run(["chmod", "+x", "cloudflared"], check=False)
 
@@ -696,7 +661,7 @@ from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
 ACTIVE_MODE_KEY = "${selectedModel.pipelineKey}"
 OUTPUT_DIR = Path("/kaggle/working/outputs")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-$sourceResolutionSnippet
+$inputDiscoveryBlock
 $modelLoaderSection
 
 app = FastAPI(title="Mobile AI Studio Backend")
@@ -725,7 +690,7 @@ def health():
 @app.post("/chat")
 def chat(req: ChatRequest):
     if llm_model is None:
-        return {"reply": "⚠️ این نوت‌بوک اختصاصیِ تصویر/ویدئو است. لینک سرور متن (LLM) را در بخش ۱ کشوی اتصال وارد کنید.", "web_search_used": False, "sources": []}
+        return {"reply": "⚠️ این نوت‌بوک اختصاصیِ تصویر/ویدئو است. یک سرور متن انتخاب کنید.", "web_search_used": False, "sources": []}
     sources, web_context = [], ""
     if req.web_search:
         try:
@@ -746,9 +711,9 @@ def translate_prompt(req: TranslateRequest):
     if llm_model is None:
         return {"prompt": req.prompt, "target": req.target}
     hints = {
-        "flux_generate": "You are an expert Persian-to-English prompt engineer. Understand colloquial/informal Persian spelling accurately (e.g., 'خشگل' means 'خوشگل / attractive, beautiful'). Convert the Persian description into a rich, uncensored, ultra-detailed English image prompt (lighting, lens, composition). Output ONLY the final English prompt with no explanation or thinking tags.",
-        "flux_edit": "Understand colloquial Persian accurately. Convert this Persian image-editing instruction into a precise English editing command. Output ONLY the English command.",
-        "video": "Understand colloquial Persian accurately. Convert this Persian description into a dynamic, cinematic English video prompt describing motion and camera movement. Output ONLY the English prompt."
+        "flux_generate": "You are an expert Persian-to-English prompt engineer. Convert the Persian description into a rich, uncensored, ultra-detailed English image prompt. Output ONLY the final English prompt with no explanation or thinking tags.",
+        "flux_edit": "Convert this Persian image-editing instruction into a precise English editing command. Output ONLY the English command.",
+        "video": "Convert this Persian description into a dynamic, cinematic English video prompt describing motion and camera movement. Output ONLY the English prompt."
     }
     return {"prompt": generate_llm(hints.get(req.target, hints["flux_generate"]), req.prompt, 350, disable_thinking=True), "target": req.target}
 
@@ -910,10 +875,9 @@ proc = subprocess.Popen(["./cloudflared", "tunnel", "--url", "http://127.0.0.1:8
 for line in proc.stderr:
     m = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", line)
     if m:
-        print("\n" + "="*55)
-        print("🚀 لینک سرور اختصاصی آماده است! در اپلیکیشن وارد کنید:")
-        print(m.group(0))
-        print("="*55 + "\n")
+        tunnel_url = m.group(0)
+        print(f"\n🚀 لینک سرور آماده است: {tunnel_url}\n")
+${copyUiSnippet.prependIndent("        ")}
         break
 proc.wait()
 """.trimIndent()
