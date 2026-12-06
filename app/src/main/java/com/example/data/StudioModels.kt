@@ -32,6 +32,22 @@ enum class JobPhase {
     FAILED
 }
 
+data class DynamicServer(
+    val id: String,
+    val serverNumber: Int,
+    val category: GeneratorCategory,
+    val modelId: String,
+    val modelName: String,
+    val useGpu: Boolean,
+    val url: String
+) {
+    fun getBadgeTitle(): String {
+        val hw = if (useGpu) "GPU" else "CPU"
+        val shortName = modelName.substringAfter("|").substringBefore("(").trim()
+        return "سرور $serverNumber + $shortName +$hw"
+    }
+}
+
 data class HealthInfo(
     val ok: Boolean = true,
     val gpuName: String = "GPU T4 x2",
@@ -64,7 +80,6 @@ data class PickedImage(
     override fun hashCode(): Int {
         var result = bytes.contentHashCode()
         result = 31 * result + fileName.hashCode()
-        result = 31 * result + width
         result = 31 * result + height
         return result
     }
@@ -91,11 +106,22 @@ data class ServerOutputItem(
 data class StudioUiState(
     val currentTab: StudioTab = StudioTab.HOME,
 
-    // Multi-Server Dynamic Routing (Text/Prompt, Image, Video)
+    // لیست داینامیک سرورهای ساخته‌شده توسط کاربر
+    val dynamicServers: List<DynamicServer> = emptyList(),
+    val selectedTextServerId: String? = null,
+    val selectedImageServerId: String? = null,
+    val selectedVideoServerId: String? = null,
+
+    // وضعیت ساخت نوت‌بوک و ثبت آدرس جدید
+    val isCreatingNotebook: Boolean = false,
+    val lastCreatedEditUrl: String? = null,
+    val pendingServerUrlInput: String = "",
+    val isVerifyingServerUrl: Boolean = false,
+
+    // فیلدهای سازگاری برای کشوی اتصال سریع
     val textServerUrlInput: String = "",
     val imageServerUrlInput: String = "",
     val videoServerUrlInput: String = "",
-
     val textConnectedUrl: String = "",
     val imageConnectedUrl: String = "",
     val videoConnectedUrl: String = "",
