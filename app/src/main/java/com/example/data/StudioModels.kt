@@ -74,7 +74,7 @@ data class DynamicServer(
     fun getBadgeTitle(): String {
         val hw = if (useGpu) "GPU" else "CPU"
         val shortName = modelName.substringAfter("|").substringBefore("(").trim()
-        return "$shortName +$hw"
+        return "$shortName + $hw"
     }
 }
 
