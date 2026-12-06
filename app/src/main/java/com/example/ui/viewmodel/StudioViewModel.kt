@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.data.ActiveJobState
 import com.example.data.AiModelSpec
+import com.example.data.AppDefaultSettings
 import com.example.data.ChatMessage
 import com.example.data.ChatSession
 import com.example.data.ChatSettings
@@ -59,10 +60,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val savedDynamicServers = preferences.dynamicServersFlow.first()
             val (selTextId, selImageId, selVideoId) = preferences.selectedServerIdsFlow.first()
 
+            val loadedDefaults = preferences.getAppDefaultSettings()
             val (loadedSessions, loadedActiveId) = preferences.loadChatSessions()
             val loadedMemory = preferences.getGlobalMemory()
             val initialSessions = loadedSessions.ifEmpty {
-                listOf(ChatSession(id = UUID.randomUUID().toString(), title = "گفتگوی جدید ۱"))
+                listOf(
+                    ChatSession(
+                        id = UUID.randomUUID().toString(),
+                        title = "گفتگوی جدید ۱",
+                        settings = ChatSettings(
+                            tone = loadedDefaults.defaultTone,
+                            contextMessagesCount = loadedDefaults.defaultContextCount,
+                            disableThinking = loadedDefaults.defaultDisableThinking
+                        )
+                    )
+                )
             }
             val activeSession = initialSessions.find { it.id == loadedActiveId } ?: initialSessions.first()
 
@@ -78,6 +90,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     textConnectedUrl = saved.textUrl,
                     imageConnectedUrl = saved.imageUrl,
                     videoConnectedUrl = saved.videoUrl,
+                    appDefaultSettings = loadedDefaults,
                     webSearchEnabled = savedWebSearch,
                     chatSessions = initialSessions,
                     activeChatSessionId = activeSession.id,
@@ -465,9 +478,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun createNewChatSession() {
         val current = _uiState.value.chatSessions
+        val defaults = _uiState.value.appDefaultSettings
         val newSession = ChatSession(
             id = UUID.randomUUID().toString(),
-            title = "گفتگوی جدید ${current.size + 1}"
+            title = "گفتگوی جدید ${current.size + 1}",
+            settings = ChatSettings(
+                tone = defaults.defaultTone,
+                contextMessagesCount = defaults.defaultContextCount,
+                disableThinking = defaults.defaultDisableThinking
+            )
         )
         val updated = listOf(newSession) + current
         _uiState.update {
@@ -512,6 +531,60 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         preferences.saveChatSessions(remaining, nextActive.id)
+    }
+
+    fun renameChatSession(sessionId: String, newTitle: String) {
+        val cleanTitle = newTitle.trim()
+        if (cleanTitle.isBlank()) return
+        val updated = _uiState.value.chatSessions.map {
+            if (it.id == sessionId) it.copy(title = cleanTitle) else it
+        }
+        _uiState.update { it.copy(chatSessions = updated) }
+        preferences.saveChatSessions(updated, _uiState.value.activeChatSessionId)
+    }
+
+    fun openAppSettings() {
+        _uiState.update { it.copy(isAppSettingsOpen = true) }
+    }
+
+    fun closeAppSettings() {
+        _uiState.update { it.copy(isAppSettingsOpen = false) }
+    }
+
+    fun saveAppDefaultSettings(newDefaults: AppDefaultSettings) {
+        preferences.saveAppDefaultSettings(newDefaults)
+        preferences.saveWebSearchEnabled(newDefaults.defaultWebSearch)
+        _uiState.update {
+            it.copy(
+                appDefaultSettings = newDefaults,
+                webSearchEnabled = newDefaults.defaultWebSearch,
+                isAppSettingsOpen = false
+            )
+        }
+        emitMessage("✅ تنظیمات پیش‌فرض برنامه ذخیره شد.")
+    }
+
+    fun clearAllChatSessions() {
+        val defaults = _uiState.value.appDefaultSettings
+        val fresh = ChatSession(
+            id = UUID.randomUUID().toString(),
+            title = "گفتگوی جدید ۱",
+            settings = ChatSettings(
+                tone = defaults.defaultTone,
+                contextMessagesCount = defaults.defaultContextCount,
+                disableThinking = defaults.defaultDisableThinking
+            )
+        )
+        _uiState.update {
+            it.copy(
+                chatSessions = listOf(fresh),
+                activeChatSessionId = fresh.id,
+                chatMessages = emptyList(),
+                isAppSettingsOpen = false
+            )
+        }
+        preferences.saveChatSessions(listOf(fresh), fresh.id)
+        emitMessage("🗑 تمام گفتگوها پاک شدند.")
     }
 
     fun openMemoryDialog() {
@@ -648,6 +721,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 history = priorHistory,
                 systemPrompt = combinedSystemPrompt,
                 temperature = chatSettings.temperature,
+                topP = chatSettings.topP,
                 maxTokens = chatSettings.maxTokens,
                 disableThinking = chatSettings.disableThinking
             )
