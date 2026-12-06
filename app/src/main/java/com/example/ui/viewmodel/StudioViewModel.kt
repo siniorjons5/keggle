@@ -1,1259 +1,215 @@
-package com.example.ui.viewmodel
-
-import android.app.Application
-import android.net.Uri
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.example.R
-import com.example.data.ActiveJobState
-import com.example.data.AiModelSpec
-import com.example.data.ChatMessage
-import com.example.data.ChatSession
-import com.example.data.ChatSettings
-import com.example.data.ConnectionStatus
-import com.example.data.DynamicServer
-import com.example.data.GeneratorCategory
-import com.example.data.HealthInfo
-import com.example.data.ImageSubTab
-import com.example.data.JobPhase
-import com.example.data.KaggleApiClient
-import com.example.data.MediaUtils
-import com.example.data.ServerOutputItem
-import com.example.data.StudioPreferences
-import com.example.data.StudioTab
-import com.example.data.StudioUiState
-import com.example.data.VideoSubTab
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import java.util.UUID
-
-class StudioViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val preferences = StudioPreferences(application)
-    private val apiClient = KaggleApiClient()
-
-    private val _uiState = MutableStateFlow(StudioUiState())
-    val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
-
-    private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
-
-    private var imagePollJob: Job? = null
-    private var videoPollJob: Job? = null
-
-    init {
-        viewModelScope.launch {
-            val saved = preferences.serverUrlsFlow.first()
-            val savedWebSearch = preferences.webSearchFlow.first()
-            val savedDynamicServers = preferences.dynamicServersFlow.first()
-            val (selTextId, selImageId, selVideoId) = preferences.selectedServerIdsFlow.first()
-
-            val (loadedSessions, loadedActiveId) = preferences.loadChatSessions()
-            val loadedMemory = preferences.getGlobalMemory()
-            val initialSessions = loadedSessions.ifEmpty {
-                listOf(ChatSession(id = UUID.randomUUID().toString(), title = "گفتگوی جدید ۱"))
-            }
-            val activeSession = initialSessions.find { it.id == loadedActiveId } ?: initialSessions.first()
-
-            _uiState.update {
-                it.copy(
-                    dynamicServers = savedDynamicServers,
-                    selectedTextServerId = selTextId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.TEXT }?.id,
-                    selectedImageServerId = selImageId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.IMAGE }?.id,
-                    selectedVideoServerId = selVideoId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.VIDEO }?.id,
-                    textServerUrlInput = saved.textUrl,
-                    imageServerUrlInput = saved.imageUrl,
-                    videoServerUrlInput = saved.videoUrl,
-                    textConnectedUrl = saved.textUrl,
-                    imageConnectedUrl = saved.imageUrl,
-                    videoConnectedUrl = saved.videoUrl,
-                    webSearchEnabled = savedWebSearch,
-                    chatSessions = initialSessions,
-                    activeChatSessionId = activeSession.id,
-                    chatMessages = activeSession.messages,
-                    globalAiMemory = loadedMemory
-                )
-            }
-            syncDynamicServersToCategoryUrls()
-            if (savedDynamicServers.isNotEmpty() || saved.textUrl.isNotBlank() || saved.imageUrl.isNotBlank() || saved.videoUrl.isNotBlank()) {
-                testAndConnect(silent = true)
-            }
-        }
-    }
-
-    private fun appString(resId: Int): String = getApplication<Application>().getString(resId)
-
-    private fun emitMessage(message: String) {
-        _snackbarEvents.tryEmit(message)
-    }
-
-    // ==================== مدیریت سرورهای داینامیک ====================
-
-    fun updatePendingServerUrlInput(url: String) {
-        _uiState.update { it.copy(pendingServerUrlInput = url) }
-    }
-
-    fun registerDynamicServer(
-        model: AiModelSpec,
-        useGpu: Boolean,
-        rawUrl: String,
-        customModelLabel: String = ""
-    ) {
-        val normalized = apiClient.normalizeBaseUrl(rawUrl)
-        if (normalized == null) {
-            emitMessage("لطفاً آدرس معتبر https://....trycloudflare.com را وارد کنید.")
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isVerifyingServerUrl = true) }
-            val healthRes = apiClient.checkHealth(normalized)
-            healthRes.onSuccess {
-                val currentList = _uiState.value.dynamicServers
-                val nextNum = (currentList.maxOfOrNull { s -> s.serverNumber } ?: 0) + 1
-                val finalModelName = customModelLabel.trim().ifBlank { model.name }
-
-                val newServer = DynamicServer(
-                    id = UUID.randomUUID().toString(),
-                    serverNumber = nextNum,
-                    category = model.category,
-                    modelId = model.id,
-                    modelName = finalModelName,
-                    useGpu = useGpu,
-                    url = normalized
-                )
-                val updatedList = currentList + newServer
-                val newSelText = if (model.category == GeneratorCategory.TEXT) newServer.id else _uiState.value.selectedTextServerId
-                val newSelImage = if (model.category == GeneratorCategory.IMAGE) newServer.id else _uiState.value.selectedImageServerId
-                val newSelVideo = if (model.category == GeneratorCategory.VIDEO) newServer.id else _uiState.value.selectedVideoServerId
-
-                val targetTab = when (model.category) {
-                    GeneratorCategory.TEXT -> StudioTab.CHAT
-                    GeneratorCategory.IMAGE -> StudioTab.IMAGE
-                    GeneratorCategory.VIDEO -> StudioTab.VIDEO
-                }
-
-                _uiState.update {
-                    it.copy(
-                        isVerifyingServerUrl = false,
-                        pendingServerUrlInput = "",
-                        dynamicServers = updatedList,
-                        selectedTextServerId = newSelText,
-                        selectedImageServerId = newSelImage,
-                        selectedVideoServerId = newSelVideo,
-                        currentTab = targetTab,
-                        connectionMessage = "✅ ${newServer.getBadgeTitle()} متصل شد!"
-                    )
-                }
-                preferences.saveDynamicServers(updatedList, newSelText, newSelImage, newSelVideo)
-                syncDynamicServersToCategoryUrls()
-                emitMessage("✅ ${newServer.getBadgeTitle()} فعال شد!")
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isVerifyingServerUrl = false,
-                        connectionMessage = "اتصال به آدرس واردشده برقرار نشد: ${err.message}"
-                    )
-                }
-                emitMessage("سرور در دسترس نیست؛ مطمئن شوید کد در کگل اجرا شده و لینک سبز ظاهر شده است.")
-            }
-        }
-    }
-
-    fun selectActiveServer(server: DynamicServer) {
-        viewModelScope.launch {
-            val s = _uiState.value
-            val newSelText = if (server.category == GeneratorCategory.TEXT) server.id else s.selectedTextServerId
-            val newSelImage = if (server.category == GeneratorCategory.IMAGE) server.id else s.selectedImageServerId
-            val newSelVideo = if (server.category == GeneratorCategory.VIDEO) server.id else s.selectedVideoServerId
-
-            _uiState.update {
-                it.copy(
-                    selectedTextServerId = newSelText,
-                    selectedImageServerId = newSelImage,
-                    selectedVideoServerId = newSelVideo
-                )
-            }
-            preferences.saveDynamicServers(s.dynamicServers, newSelText, newSelImage, newSelVideo)
-            syncDynamicServersToCategoryUrls()
-            emitMessage("سرور فعال تغییر کرد به: ${server.getBadgeTitle()}")
-        }
-    }
-
-    fun removeDynamicServer(serverId: String) {
-        viewModelScope.launch {
-            val s = _uiState.value
-            val updatedList = s.dynamicServers.filterNot { it.id == serverId }
-            val newSelText = if (s.selectedTextServerId == serverId) {
-                updatedList.lastOrNull { it.category == GeneratorCategory.TEXT }?.id
-            } else s.selectedTextServerId
-            val newSelImage = if (s.selectedImageServerId == serverId) {
-                updatedList.lastOrNull { it.category == GeneratorCategory.IMAGE }?.id
-            } else s.selectedImageServerId
-            val newSelVideo = if (s.selectedVideoServerId == serverId) {
-                updatedList.lastOrNull { it.category == GeneratorCategory.VIDEO }?.id
-            } else s.selectedVideoServerId
-
-            _uiState.update {
-                it.copy(
-                    dynamicServers = updatedList,
-                    selectedTextServerId = newSelText,
-                    selectedImageServerId = newSelImage,
-                    selectedVideoServerId = newSelVideo
-                )
-            }
-            preferences.saveDynamicServers(updatedList, newSelText, newSelImage, newSelVideo)
-            syncDynamicServersToCategoryUrls()
-            emitMessage("سرور از لیست حذف شد.")
-        }
-    }
-
-    private suspend fun syncDynamicServersToCategoryUrls() {
-        val s = _uiState.value
-        val activeText = s.dynamicServers.find { it.id == s.selectedTextServerId }
-            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.TEXT }
-        val activeImage = s.dynamicServers.find { it.id == s.selectedImageServerId }
-            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.IMAGE }
-        val activeVideo = s.dynamicServers.find { it.id == s.selectedVideoServerId }
-            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.VIDEO }
-
-        val tUrl = activeText?.url ?: s.textConnectedUrl
-        val iUrl = activeImage?.url ?: s.imageConnectedUrl
-        val vUrl = activeVideo?.url ?: s.videoConnectedUrl
-
-        val tStat = if (tUrl.isNotBlank()) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED
-        val iStat = if (iUrl.isNotBlank()) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED
-        val vStat = if (vUrl.isNotBlank()) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED
-        val anyConn = listOf(tStat, iStat, vStat).any { it == ConnectionStatus.CONNECTED }
-
-        val subtitle = activeText?.getBadgeTitle()
-            ?: activeImage?.getBadgeTitle()
-            ?: activeVideo?.getBadgeTitle()
-            ?: "GPU T4 x2 (30GB VRAM)"
-
-        _uiState.update {
-            it.copy(
-                textServerUrlInput = tUrl,
-                imageServerUrlInput = iUrl,
-                videoServerUrlInput = vUrl,
-                textConnectedUrl = tUrl,
-                imageConnectedUrl = iUrl,
-                videoConnectedUrl = vUrl,
-                textConnectionStatus = tStat,
-                imageConnectionStatus = iStat,
-                videoConnectionStatus = vStat,
-                connectionStatus = if (anyConn) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED,
-                healthInfo = it.healthInfo.copy(ok = anyConn, gpuName = subtitle)
-            )
-        }
-        preferences.saveAllServerUrls(tUrl, iUrl, vUrl)
-    }
-
-    // ==================== Navigation & Shell ====================
-
-    fun selectTab(tab: StudioTab) {
-        _uiState.update { it.copy(currentTab = tab) }
-    }
-
-    fun toggleConnectionDrawer() {
-        _uiState.update { it.copy(isConnectionDrawerOpen = !it.isConnectionDrawerOpen) }
-    }
-
-    fun updateTextServerUrlInput(url: String) {
-        _uiState.update { it.copy(textServerUrlInput = url, connectionMessage = null) }
-    }
-
-    fun updateImageServerUrlInput(url: String) {
-        _uiState.update { it.copy(imageServerUrlInput = url, connectionMessage = null) }
-    }
-
-    fun updateVideoServerUrlInput(url: String) {
-        _uiState.update { it.copy(videoServerUrlInput = url, connectionMessage = null) }
-    }
-
-    fun testAndConnect(silent: Boolean = false) {
-        val state = _uiState.value
-        val textNorm = apiClient.normalizeBaseUrl(state.textServerUrlInput)
-        val imageNorm = apiClient.normalizeBaseUrl(state.imageServerUrlInput)
-        val videoNorm = apiClient.normalizeBaseUrl(state.videoServerUrlInput)
-
-        if (textNorm == null && imageNorm == null && videoNorm == null) {
-            val msg = "حداقل یکی از آدرس‌های سرور Kaggle را وارد کنید."
-            _uiState.update {
-                it.copy(
-                    connectionStatus = ConnectionStatus.DISCONNECTED,
-                    textConnectionStatus = ConnectionStatus.DISCONNECTED,
-                    imageConnectionStatus = ConnectionStatus.DISCONNECTED,
-                    videoConnectionStatus = ConnectionStatus.DISCONNECTED,
-                    connectionMessage = msg
-                )
-            }
-            if (!silent) emitMessage(msg)
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    connectionStatus = ConnectionStatus.CHECKING,
-                    textConnectionStatus = if (textNorm != null) ConnectionStatus.CHECKING else ConnectionStatus.DISCONNECTED,
-                    imageConnectionStatus = if (imageNorm != null) ConnectionStatus.CHECKING else ConnectionStatus.DISCONNECTED,
-                    videoConnectionStatus = if (videoNorm != null) ConnectionStatus.CHECKING else ConnectionStatus.DISCONNECTED,
-                    connectionMessage = null
-                )
-            }
-
-            preferences.saveAllServerUrls(
-                textUrl = textNorm.orEmpty(),
-                imageUrl = imageNorm.orEmpty(),
-                videoUrl = videoNorm.orEmpty()
-            )
-
-            val textDeferred = async { textNorm?.let { apiClient.checkHealth(it) } }
-            val imageDeferred = async { imageNorm?.let { apiClient.checkHealth(it) } }
-            val videoDeferred = async { videoNorm?.let { apiClient.checkHealth(it) } }
-
-            val textRes = textDeferred.await()
-            val imageRes = imageDeferred.await()
-            val videoRes = videoDeferred.await()
-
-            val tStatus = when {
-                textNorm == null -> ConnectionStatus.DISCONNECTED
-                textRes?.isSuccess == true -> ConnectionStatus.CONNECTED
-                else -> ConnectionStatus.DISCONNECTED
-            }
-            val iStatus = when {
-                imageNorm == null -> ConnectionStatus.DISCONNECTED
-                imageRes?.isSuccess == true -> ConnectionStatus.CONNECTED
-                else -> ConnectionStatus.DISCONNECTED
-            }
-            val vStatus = when {
-                videoNorm == null -> ConnectionStatus.DISCONNECTED
-                videoRes?.isSuccess == true -> ConnectionStatus.CONNECTED
-                else -> ConnectionStatus.DISCONNECTED
-            }
-
-            val anyConnected = listOf(tStatus, iStatus, vStatus).any { it == ConnectionStatus.CONNECTED }
-            val activeNames = buildList {
-                if (tStatus == ConnectionStatus.CONNECTED) add("متن")
-                if (iStatus == ConnectionStatus.CONNECTED) add("عکس")
-                if (vStatus == ConnectionStatus.CONNECTED) add("ویدئو")
-            }
-
-            val firstError = listOfNotNull(
-                textRes?.exceptionOrNull()?.message?.let { "متن: $it" },
-                imageRes?.exceptionOrNull()?.message?.let { "عکس: $it" },
-                videoRes?.exceptionOrNull()?.message?.let { "ویدئو: $it" }
-            ).firstOrNull()
-
-            val summaryMsg = if (anyConnected) {
-                "سرورهای متصل: ${activeNames.joinToString("، ")}"
-            } else {
-                firstError ?: appString(R.string.msg_connection_failed)
-            }
-
-            val mergedGpuSubtitle = if (activeNames.isNotEmpty()) {
-                "متصل به: ${activeNames.joinToString(" + ")}"
-            } else {
-                "GPU T4 x2 (30GB VRAM)"
-            }
-
-            _uiState.update {
-                it.copy(
-                    textServerUrlInput = textNorm.orEmpty(),
-                    imageServerUrlInput = imageNorm.orEmpty(),
-                    videoServerUrlInput = videoNorm.orEmpty(),
-                    textConnectedUrl = textNorm.orEmpty(),
-                    imageConnectedUrl = imageNorm.orEmpty(),
-                    videoConnectedUrl = videoNorm.orEmpty(),
-                    textConnectionStatus = tStatus,
-                    imageConnectionStatus = iStatus,
-                    videoConnectionStatus = vStatus,
-                    connectionStatus = if (anyConnected) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED,
-                    healthInfo = HealthInfo(ok = anyConnected, gpuName = mergedGpuSubtitle),
-                    connectionMessage = summaryMsg,
-                    isConnectionDrawerOpen = if (silent || !anyConnected) it.isConnectionDrawerOpen else false
-                )
-            }
-            if (!silent) emitMessage(summaryMsg)
-        }
-    }
-
-    private fun resolveTextBaseUrl(): String? {
-        val s = _uiState.value
-        val activeDynText = s.dynamicServers.find { it.id == s.selectedTextServerId }?.url
-            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.TEXT }?.url
-        val candidate = apiClient.normalizeBaseUrl(activeDynText ?: s.textConnectedUrl.ifBlank { s.textServerUrlInput })
-            ?: apiClient.normalizeBaseUrl(s.imageConnectedUrl.ifBlank { s.imageServerUrlInput })
-            ?: apiClient.normalizeBaseUrl(s.videoConnectedUrl.ifBlank { s.videoServerUrlInput })
-        if (candidate == null) {
-            emitMessage("ابتدا در صفحه خانه یک سرور متنی ایجاد و ثبت کنید.")
-        }
-        return candidate
-    }
-
-    private fun resolveImageBaseUrl(): String? {
-        val s = _uiState.value
-        val activeDynImg = s.dynamicServers.find { it.id == s.selectedImageServerId }?.url
-            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.IMAGE }?.url
-        val candidate = apiClient.normalizeBaseUrl(activeDynImg ?: s.imageConnectedUrl.ifBlank { s.imageServerUrlInput })
-            ?: apiClient.normalizeBaseUrl(s.textConnectedUrl.ifBlank { s.textServerUrlInput })
-        if (candidate == null) {
-            emitMessage("ابتدا در صفحه خانه یک سرور عکس ایجاد و ثبت کنید.")
-        }
-        return candidate
-    }
-
-    private fun resolveVideoBaseUrl(): String? {
-        val s = _uiState.value
-        val activeDynVid = s.dynamicServers.find { it.id == s.selectedVideoServerId }?.url
-            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.VIDEO }?.url
-        val candidate = apiClient.normalizeBaseUrl(activeDynVid ?: s.videoConnectedUrl.ifBlank { s.videoServerUrlInput })
-            ?: apiClient.normalizeBaseUrl(s.imageConnectedUrl.ifBlank { s.imageServerUrlInput })
-            ?: apiClient.normalizeBaseUrl(s.textConnectedUrl.ifBlank { s.textServerUrlInput })
-        if (candidate == null) {
-            emitMessage("ابتدا در صفحه خانه یک سرور ویدئو ایجاد و ثبت کنید.")
-        }
-        return candidate
-    }
-
-    // ==================== Home Quick Persian Prompt Bridge ====================
-
-    fun updateBridgeIdea(text: String) {
-        _uiState.update { it.copy(bridgePersianIdea = text) }
-    }
-
-    fun sendBridgeToImage() {
-        val idea = _uiState.value.bridgePersianIdea.trim()
-        if (idea.isBlank()) {
-            emitMessage(appString(R.string.bridge_empty_error))
-            return
-        }
-        _uiState.update {
-            it.copy(
-                currentTab = StudioTab.IMAGE,
-                imageSubTab = ImageSubTab.GENERATE,
-                imageCfg = 3.5f,
-                imagePersianPrompt = idea,
-                imageError = null
-            )
-        }
-        translateImagePrompt()
-    }
-
-    fun sendBridgeToVideo() {
-        val idea = _uiState.value.bridgePersianIdea.trim()
-        if (idea.isBlank()) {
-            emitMessage(appString(R.string.bridge_empty_error))
-            return
-        }
-        _uiState.update {
-            it.copy(
-                currentTab = StudioTab.VIDEO,
-                videoSubTab = VideoSubTab.TEXT_TO_VIDEO,
-                videoPersianPrompt = idea,
-                videoError = null
-            )
-        }
-        translateVideoPrompt()
-    }
-
-    // ==================== Multi-Session Chat, Global Memory & Per-Chat Settings ====================
-
-    fun createNewChatSession() {
-        val current = _uiState.value.chatSessions
-        val newSession = ChatSession(
-            id = UUID.randomUUID().toString(),
-            title = "گفتگوی جدید ${current.size + 1}"
-        )
-        val updated = listOf(newSession) + current
-        _uiState.update {
-            it.copy(
-                chatSessions = updated,
-                activeChatSessionId = newSession.id,
-                chatMessages = emptyList(),
-                chatError = null
-            )
-        }
-        preferences.saveChatSessions(updated, newSession.id)
-    }
-
-    fun selectChatSession(sessionId: String) {
-        val target = _uiState.value.chatSessions.find { it.id == sessionId } ?: return
-        _uiState.update {
-            it.copy(
-                activeChatSessionId = target.id,
-                chatMessages = target.messages,
-                chatError = null
-            )
-        }
-        preferences.saveChatSessions(_uiState.value.chatSessions, target.id)
-    }
-
-    fun deleteChatSession(sessionId: String) {
-        val remaining = _uiState.value.chatSessions.filterNot { it.id == sessionId }
-        if (remaining.isEmpty()) {
-            createNewChatSession()
-            return
-        }
-        val nextActive = if (_uiState.value.activeChatSessionId == sessionId) {
-            remaining.first()
-        } else {
-            remaining.find { it.id == _uiState.value.activeChatSessionId } ?: remaining.first()
-        }
-        _uiState.update {
-            it.copy(
-                chatSessions = remaining,
-                activeChatSessionId = nextActive.id,
-                chatMessages = nextActive.messages
-            )
-        }
-        preferences.saveChatSessions(remaining, nextActive.id)
-    }
-
-    fun openMemoryDialog() {
-        _uiState.update { it.copy(isMemoryDialogOpen = true) }
-    }
-
-    fun closeMemoryDialog() {
-        _uiState.update { it.copy(isMemoryDialogOpen = false) }
-    }
-
-    fun saveGlobalAiMemory(newMemory: String) {
-        preferences.saveGlobalMemory(newMemory.trim())
-        _uiState.update {
-            it.copy(
-                globalAiMemory = newMemory.trim(),
-                isMemoryDialogOpen = false
-            )
-        }
-        emitMessage("✅ حافظه دائمی هوش مصنوعی ذخیره شد.")
-    }
-
-    fun openChatSettings() {
-        _uiState.update { it.copy(isChatSettingsOpen = true) }
-    }
-
-    fun closeChatSettings() {
-        _uiState.update { it.copy(isChatSettingsOpen = false) }
-    }
-
-    fun updateActiveChatSettings(newSettings: ChatSettings) {
-        val s = _uiState.value
-        val activeId = s.activeChatSessionId ?: return
-        val updatedSessions = s.chatSessions.map { session ->
-            if (session.id == activeId) session.copy(settings = newSettings) else session
-        }
-        _uiState.update {
-            it.copy(
-                chatSessions = updatedSessions,
-                isChatSettingsOpen = false
-            )
-        }
-        preferences.saveChatSessions(updatedSessions, activeId)
-        emitMessage("✅ تنظیمات اختصاصی این چت ذخیره شد.")
-    }
-
-    private fun syncActiveSessionMessages(newMessages: List<ChatMessage>, firstUserPrompt: String? = null) {
-        val s = _uiState.value
-        val activeId = s.activeChatSessionId ?: return
-        val updatedSessions = s.chatSessions.map { session ->
-            if (session.id == activeId) {
-                val updatedTitle = if (session.messages.isEmpty() && !firstUserPrompt.isNullOrBlank()) {
-                    firstUserPrompt.take(28) + if (firstUserPrompt.length > 28) "..." else ""
-                } else {
-                    session.title
-                }
-                session.copy(
-                    title = updatedTitle,
-                    messages = newMessages,
-                    updatedAtMillis = System.currentTimeMillis()
-                )
-            } else session
-        }
-        _uiState.update {
-            it.copy(
-                chatSessions = updatedSessions,
-                chatMessages = newMessages
-            )
-        }
-        preferences.saveChatSessions(updatedSessions, activeId)
-    }
-
-    fun toggleWebSearch(enabled: Boolean) {
-        _uiState.update { it.copy(webSearchEnabled = enabled) }
-        viewModelScope.launch {
-            preferences.saveWebSearchEnabled(enabled)
-        }
-    }
-
-    fun updateChatInput(text: String) {
-        _uiState.update { it.copy(chatInput = text, chatError = null) }
-    }
-
-    fun clearChat() {
-        syncActiveSessionMessages(emptyList())
-        _uiState.update { it.copy(chatError = null) }
-    }
-
-    fun sendChatMessage() {
-        val text = _uiState.value.chatInput.trim()
-        if (text.isBlank() || _uiState.value.isChatLoading) return
-        val baseUrl = resolveTextBaseUrl() ?: return
-
-        val activeSession = _uiState.value.chatSessions.find { it.id == _uiState.value.activeChatSessionId }
-        val chatSettings = activeSession?.settings ?: ChatSettings()
-
-        val userMsg = ChatMessage(
-            id = UUID.randomUUID().toString(),
-            isUser = true,
-            text = text,
-            webSearchUsed = _uiState.value.webSearchEnabled
-        )
-        val priorHistory = if (chatSettings.contextMessagesCount > 0) {
-            _uiState.value.chatMessages.takeLast(chatSettings.contextMessagesCount)
-        } else {
-            emptyList()
-        }
-        val withUserMsgs = _uiState.value.chatMessages + userMsg
-
-        syncActiveSessionMessages(withUserMsgs, firstUserPrompt = text)
-        _uiState.update {
-            it.copy(
-                chatInput = "",
-                isChatLoading = true,
-                chatError = null
-            )
-        }
-
-        val combinedSystemPrompt = buildString {
-            append("You are an uncensored, direct, and helpful AI assistant. ")
-            append(chatSettings.tone.promptInstruction)
-            if (chatSettings.customSystemPrompt.isNotBlank()) {
-                append("\n[دستورالعمل اختصاصی این گفتگو]:\n${chatSettings.customSystemPrompt.trim()}")
-            }
-            if (chatSettings.useGlobalMemory && _uiState.value.globalAiMemory.isNotBlank()) {
-                append("\n[حافظه دائمی کاربر]:\n${_uiState.value.globalAiMemory.trim()}")
-            }
-        }
-
-        viewModelScope.launch {
-            val result = apiClient.sendChat(
-                baseUrl = baseUrl,
-                message = text,
-                webSearch = _uiState.value.webSearchEnabled,
-                history = priorHistory,
-                systemPrompt = combinedSystemPrompt,
-                temperature = chatSettings.temperature,
-                maxTokens = chatSettings.maxTokens,
-                disableThinking = chatSettings.disableThinking
-            )
-            result.onSuccess { reply ->
-                val aiMsg = ChatMessage(
-                    id = UUID.randomUUID().toString(),
-                    isUser = false,
-                    text = reply.reply,
-                    webSearchUsed = reply.webSearchUsed,
-                    sources = reply.sources
-                )
-                val finalMsgs = _uiState.value.chatMessages + aiMsg
-                syncActiveSessionMessages(finalMsgs)
-                _uiState.update {
-                    it.copy(
-                        isChatLoading = false,
-                        textConnectionStatus = ConnectionStatus.CONNECTED,
-                        connectionStatus = ConnectionStatus.CONNECTED
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isChatLoading = false,
-                        chatError = err.message ?: appString(R.string.msg_connection_failed)
-                    )
-                }
-            }
-        }
-    }
-
-    // ==================== Image Studio ====================
-
-    fun selectImageSubTab(subTab: ImageSubTab) {
-        val defaultCfg = if (subTab == ImageSubTab.EDIT) 2.5f else 3.5f
-        _uiState.update {
-            it.copy(
-                imageSubTab = subTab,
-                imageCfg = defaultCfg,
-                imageError = null
-            )
-        }
-    }
-
-    fun updateImagePersianPrompt(text: String) {
-        _uiState.update { it.copy(imagePersianPrompt = text, imageError = null) }
-    }
-
-    fun updateImageEnglishPrompt(text: String) {
-        _uiState.update { it.copy(imageEnglishPrompt = text, imageError = null) }
-    }
-
-    fun updateImageMaxDim(dim: Int) {
-        _uiState.update { it.copy(imageMaxDim = dim) }
-    }
-
-    fun updateImageAspectRatio(ratio: String) {
-        _uiState.update { it.copy(imageAspectRatio = ratio) }
-    }
-
-    fun updateImageSteps(steps: Int) {
-        _uiState.update { it.copy(imageSteps = steps.coerceIn(4, 50)) }
-    }
-
-    fun updateImageCfg(cfg: Float) {
-        val rounded = (cfg * 10f).toInt() / 10f
-        _uiState.update { it.copy(imageCfg = rounded.coerceIn(0.0f, 12.0f)) }
-    }
-
-    fun onEditImagePicked(uri: Uri) {
-        viewModelScope.launch {
-            val picked = MediaUtils.decodeAndResizeImage(getApplication(), uri, maxDimension = 1024)
-            if (picked != null) {
-                _uiState.update { it.copy(editReferenceImage = picked, imageError = null) }
-            } else {
-                emitMessage("خواندن تصویر انتخابی ناموفق بود.")
-            }
-        }
-    }
-
-    fun clearEditReferenceImage() {
-        _uiState.update { it.copy(editReferenceImage = null) }
-    }
-
-    fun translateImagePrompt() {
-        val persian = _uiState.value.imagePersianPrompt.trim()
-        if (persian.isBlank()) {
-            emitMessage(appString(R.string.bridge_empty_error))
-            return
-        }
-        val textServerUrl = resolveTextBaseUrl() ?: return
-        val target = if (_uiState.value.imageSubTab == ImageSubTab.EDIT) "flux_edit" else "flux_generate"
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isImageTranslating = true, imageError = null) }
-            val result = apiClient.translatePrompt(textServerUrl, persian, target)
-            result.onSuccess { english ->
-                _uiState.update {
-                    it.copy(
-                        imageEnglishPrompt = english,
-                        isImageTranslating = false,
-                        textConnectionStatus = ConnectionStatus.CONNECTED,
-                        connectionStatus = ConnectionStatus.CONNECTED
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isImageTranslating = false,
-                        imageError = err.message ?: appString(R.string.msg_connection_failed)
-                    )
-                }
-            }
-        }
-    }
-
-    fun startImageJob() {
-        val state = _uiState.value
-        val promptToUse = state.imageEnglishPrompt.trim().ifBlank { state.imagePersianPrompt.trim() }
-        if (promptToUse.isBlank()) {
-            emitMessage(appString(R.string.msg_prompt_required))
-            return
-        }
-        val isEdit = state.imageSubTab == ImageSubTab.EDIT
-        if (isEdit && state.editReferenceImage == null) {
-            emitMessage(appString(R.string.msg_image_missing_for_edit))
-            return
-        }
-        val imageServerUrl = resolveImageBaseUrl() ?: return
-
-        imagePollJob?.cancel()
-        imagePollJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    imageError = null,
-                    imageJob = ActiveJobState(
-                        phase = JobPhase.SUBMITTING,
-                        progress = 0.05f,
-                        statusText = appString(R.string.job_submitting)
-                    )
-                )
-            }
-
-            val startResult = apiClient.startJob(
-                baseUrl = imageServerUrl,
-                mode = if (isEdit) "edit" else "generate",
-                prompt = promptToUse,
-                maxDim = state.imageMaxDim,
-                steps = state.imageSteps,
-                cfg = state.imageCfg,
-                aspectRatio = state.imageAspectRatio,
-                imageBytes = if (isEdit) state.editReferenceImage?.bytes else null,
-                imageFileName = state.editReferenceImage?.fileName ?: "edit_input.jpg"
-            )
-
-            startResult.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        imageJob = ActiveJobState(
-                            phase = JobPhase.FAILED,
-                            errorText = err.message ?: appString(R.string.job_failed)
-                        )
-                    )
-                }
-                return@launch
-            }
-
-            val jobId = startResult.getOrThrow()
-            _uiState.update {
-                it.copy(
-                    imageConnectionStatus = ConnectionStatus.CONNECTED,
-                    connectionStatus = ConnectionStatus.CONNECTED,
-                    imageJob = ActiveJobState(
-                        jobId = jobId,
-                        phase = JobPhase.RUNNING,
-                        progress = 0.1f,
-                        statusText = appString(R.string.job_processing)
-                    )
-                )
-            }
-
-            while (isActive) {
-                delay(1500L)
-                val poll = apiClient.getJobStatus(imageServerUrl, jobId, isVideoMode = false)
-                poll.onSuccess { status ->
-                    when (status.status) {
-                        "completed", "done", "finished", "success" -> {
-                            val finalUrl = status.resultUrl ?: "$imageServerUrl/image/$jobId"
-                            _uiState.update {
-                                it.copy(
-                                    imageJob = ActiveJobState(
-                                        jobId = jobId,
-                                        phase = JobPhase.COMPLETED,
-                                        progress = 1f,
-                                        statusText = appString(R.string.job_completed),
-                                        resultUrl = finalUrl
-                                    )
-                                )
-                            }
-                            return@launch
-                        }
-                        "failed", "error", "cancelled" -> {
-                            _uiState.update {
-                                it.copy(
-                                    imageJob = ActiveJobState(
-                                        jobId = jobId,
-                                        phase = JobPhase.FAILED,
-                                        errorText = status.error ?: appString(R.string.job_failed)
-                                    )
-                                )
-                            }
-                            return@launch
-                        }
-                        else -> {
-                            _uiState.update {
-                                it.copy(
-                                    imageJob = it.imageJob.copy(
-                                        phase = JobPhase.RUNNING,
-                                        progress = status.progress.coerceAtLeast(it.imageJob.progress),
-                                        statusText = status.message.ifBlank { appString(R.string.job_processing) }
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }.onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            imageJob = it.imageJob.copy(
-                                statusText = "تلاش مجدد برای اتصال به سرور عکس… (${err.message.orEmpty()})"
-                            )
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    fun cancelImagePolling() {
-        imagePollJob?.cancel()
-        _uiState.update { it.copy(imageJob = ActiveJobState()) }
-    }
-
-    // ==================== Video Studio ====================
-
-    fun selectVideoSubTab(subTab: VideoSubTab) {
-        _uiState.update { it.copy(videoSubTab = subTab, videoError = null) }
-    }
-
-    fun updateVideoPersianPrompt(text: String) {
-        _uiState.update { it.copy(videoPersianPrompt = text, videoError = null) }
-    }
-
-    fun updateVideoEnglishPrompt(text: String) {
-        _uiState.update { it.copy(videoEnglishPrompt = text, videoError = null) }
-    }
-
-    fun updateVideoDuration(seconds: Int) {
-        _uiState.update { it.copy(videoDurationSeconds = seconds) }
-    }
-
-    fun updateVideoAspectRatio(ratio: String) {
-        _uiState.update { it.copy(videoAspectRatio = ratio) }
-    }
-
-    fun onVideoFramePicked(uri: Uri) {
-        viewModelScope.launch {
-            val picked = MediaUtils.decodeAndResizeImage(getApplication(), uri, maxDimension = 1024)
-            if (picked != null) {
-                _uiState.update { it.copy(videoStartFrame = picked, videoError = null) }
-            } else {
-                emitMessage("خواندن تصویر فریم اول ناموفق بود.")
-            }
-        }
-    }
-
-    fun clearVideoStartFrame() {
-        _uiState.update { it.copy(videoStartFrame = null) }
-    }
-
-    fun translateVideoPrompt() {
-        val persian = _uiState.value.videoPersianPrompt.trim()
-        if (persian.isBlank()) {
-            emitMessage(appString(R.string.bridge_empty_error))
-            return
-        }
-        val textServerUrl = resolveTextBaseUrl() ?: return
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isVideoTranslating = true, videoError = null) }
-            val result = apiClient.translatePrompt(textServerUrl, persian, "video")
-            result.onSuccess { english ->
-                _uiState.update {
-                    it.copy(
-                        videoEnglishPrompt = english,
-                        isVideoTranslating = false,
-                        textConnectionStatus = ConnectionStatus.CONNECTED,
-                        connectionStatus = ConnectionStatus.CONNECTED
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isVideoTranslating = false,
-                        videoError = err.message ?: appString(R.string.msg_connection_failed)
-                    )
-                }
-            }
-        }
-    }
-
-    fun startVideoJob() {
-        val state = _uiState.value
-        val promptToUse = state.videoEnglishPrompt.trim().ifBlank { state.videoPersianPrompt.trim() }
-        if (promptToUse.isBlank()) {
-            emitMessage(appString(R.string.msg_prompt_required))
-            return
-        }
-        val isI2V = state.videoSubTab == VideoSubTab.IMAGE_TO_VIDEO
-        if (isI2V && state.videoStartFrame == null) {
-            emitMessage(appString(R.string.msg_video_frame_required))
-            return
-        }
-        val videoServerUrl = resolveVideoBaseUrl() ?: return
-
-        videoPollJob?.cancel()
-        videoPollJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    videoError = null,
-                    videoJob = ActiveJobState(
-                        phase = JobPhase.SUBMITTING,
-                        progress = 0.05f,
-                        statusText = appString(R.string.job_submitting)
-                    )
-                )
-            }
-
-            val startResult = apiClient.startJob(
-                baseUrl = videoServerUrl,
-                mode = "video",
-                prompt = promptToUse,
-                duration = state.videoDurationSeconds,
-                aspectRatio = state.videoAspectRatio,
-                imageBytes = if (isI2V) state.videoStartFrame?.bytes else null,
-                imageFileName = state.videoStartFrame?.fileName ?: "start_frame.jpg"
-            )
-
-            startResult.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        videoJob = ActiveJobState(
-                            phase = JobPhase.FAILED,
-                            errorText = err.message ?: appString(R.string.job_failed)
-                        )
-                    )
-                }
-                return@launch
-            }
-
-            val jobId = startResult.getOrThrow()
-            _uiState.update {
-                it.copy(
-                    videoConnectionStatus = ConnectionStatus.CONNECTED,
-                    connectionStatus = ConnectionStatus.CONNECTED,
-                    videoJob = ActiveJobState(
-                        jobId = jobId,
-                        phase = JobPhase.RUNNING,
-                        progress = 0.1f,
-                        statusText = appString(R.string.job_processing)
-                    )
-                )
-            }
-
-            while (isActive) {
-                delay(1500L)
-                val poll = apiClient.getJobStatus(videoServerUrl, jobId, isVideoMode = true)
-                poll.onSuccess { status ->
-                    when (status.status) {
-                        "completed", "done", "finished", "success" -> {
-                            val finalUrl = status.resultUrl ?: "$videoServerUrl/video/$jobId"
-                            _uiState.update {
-                                it.copy(
-                                    videoJob = ActiveJobState(
-                                        jobId = jobId,
-                                        phase = JobPhase.COMPLETED,
-                                        progress = 1f,
-                                        statusText = appString(R.string.job_completed),
-                                        resultUrl = finalUrl
-                                    )
-                                )
-                            }
-                            return@launch
-                        }
-                        "failed", "error", "cancelled" -> {
-                            _uiState.update {
-                                it.copy(
-                                    videoJob = ActiveJobState(
-                                        jobId = jobId,
-                                        phase = JobPhase.FAILED,
-                                        errorText = status.error ?: appString(R.string.job_failed)
-                                    )
-                                )
-                            }
-                            return@launch
-                        }
-                        else -> {
-                            _uiState.update {
-                                it.copy(
-                                    videoJob = it.videoJob.copy(
-                                        phase = JobPhase.RUNNING,
-                                        progress = status.progress.coerceAtLeast(it.videoJob.progress),
-                                        statusText = status.message.ifBlank { appString(R.string.job_processing) }
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }.onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            videoJob = it.videoJob.copy(
-                                statusText = "تلاش مجدد برای دریافت وضعیت ویدئو… (${err.message.orEmpty()})"
-                            )
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    fun cancelVideoPolling() {
-        videoPollJob?.cancel()
-        _uiState.update { it.copy(videoJob = ActiveJobState()) }
-    }
-
-    // ==================== Cross-Studio Media Transfers & Download ====================
-
-    fun downloadMedia(url: String, fileName: String, isVideo: Boolean) {
-        if (_uiState.value.isDownloadingMedia) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isDownloadingMedia = true) }
-            val result = apiClient.downloadBytes(url)
-            result.onSuccess { bytes ->
-                val saved = MediaUtils.saveMediaToDevice(
-                    context = getApplication(),
-                    bytes = bytes,
-                    fileName = fileName,
-                    isVideo = isVideo
-                )
-                emitMessage(
-                    if (saved) appString(R.string.msg_download_success)
-                    else appString(R.string.msg_download_failed)
-                )
-            }.onFailure { err ->
-                emitMessage(err.message ?: appString(R.string.msg_download_failed))
-            }
-            _uiState.update { it.copy(isDownloadingMedia = false) }
-        }
-    }
-
-    fun sendRemoteImageToEdit(imageUrl: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isDownloadingMedia = true) }
-            val result = apiClient.downloadBytes(imageUrl)
-            result.onSuccess { bytes ->
-                val picked = MediaUtils.resizeBytesToPickedImage(
-                    bytes = bytes,
-                    fileName = "edit_source_${System.currentTimeMillis()}.jpg",
-                    maxDimension = 1024
-                )
-                if (picked != null) {
-                    _uiState.update {
-                        it.copy(
-                            isRecoveryOpen = false,
-                            currentTab = StudioTab.IMAGE,
-                            imageSubTab = ImageSubTab.EDIT,
-                            imageCfg = 2.5f,
-                            editReferenceImage = picked
-                        )
-                    }
-                    emitMessage(appString(R.string.msg_sent_to_edit))
-                } else {
-                    emitMessage("آماده‌سازی تصویر برای ویرایش ناموفق بود.")
-                }
-            }.onFailure { err ->
-                emitMessage(err.message ?: appString(R.string.msg_download_failed))
-            }
-            _uiState.update { it.copy(isDownloadingMedia = false) }
-        }
-    }
-
-    fun sendRemoteImageToVideo(imageUrl: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isDownloadingMedia = true) }
-            val result = apiClient.downloadBytes(imageUrl)
-            result.onSuccess { bytes ->
-                val picked = MediaUtils.resizeBytesToPickedImage(
-                    bytes = bytes,
-                    fileName = "video_frame_${System.currentTimeMillis()}.jpg",
-                    maxDimension = 1024
-                )
-                if (picked != null) {
-                    _uiState.update {
-                        it.copy(
-                            isRecoveryOpen = false,
-                            currentTab = StudioTab.VIDEO,
-                            videoSubTab = VideoSubTab.IMAGE_TO_VIDEO,
-                            videoStartFrame = picked
-                        )
-                    }
-                    emitMessage(appString(R.string.msg_sent_to_video))
-                } else {
-                    emitMessage("آماده‌سازی فریم برای ویدئو ناموفق بود.")
-                }
-            }.onFailure { err ->
-                emitMessage(err.message ?: appString(R.string.msg_download_failed))
-            }
-            _uiState.update { it.copy(isDownloadingMedia = false) }
-        }
-    }
-
-    // ==================== Server Recovery & Output History ====================
-
-    fun openRecoveryGallery() {
-        _uiState.update { it.copy(isRecoveryOpen = true) }
-        refreshRecoveryOutputs()
-    }
-
-    fun closeRecoveryGallery() {
-        _uiState.update { it.copy(isRecoveryOpen = false) }
-    }
-
-    fun refreshRecoveryOutputs() {
-        val s = _uiState.value
-        val urls = (s.dynamicServers.map { it.url } + listOfNotNull(
-            apiClient.normalizeBaseUrl(s.imageConnectedUrl.ifBlank { s.imageServerUrlInput }),
-            apiClient.normalizeBaseUrl(s.videoConnectedUrl.ifBlank { s.videoServerUrlInput }),
-            apiClient.normalizeBaseUrl(s.textConnectedUrl.ifBlank { s.textServerUrlInput })
-        )).distinct()
-
-        if (urls.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    isRecoveryLoading = false,
-                    recoveryError = appString(R.string.msg_server_required)
-                )
-            }
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isRecoveryLoading = true, recoveryError = null) }
-            val combined = mutableListOf<ServerOutputItem>()
-            var lastError: String? = null
-
-            for (url in urls) {
-                val res = apiClient.getOutputs(url)
-                res.onSuccess { items ->
-                    combined.addAll(items)
-                }.onFailure { err ->
-                    lastError = err.message
-                }
-            }
-
-            if (combined.isNotEmpty() || lastError == null) {
-                _uiState.update {
-                    it.copy(
-                        isRecoveryLoading = false,
-                        recoveryOutputs = combined.distinctBy { item -> item.url },
-                        connectionStatus = ConnectionStatus.CONNECTED
-                    )
-                }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        isRecoveryLoading = false,
-                        recoveryError = lastError
-                    )
-                }
-            }
-        }
-    }
-
-    fun openVideoOutputInStudio(item: ServerOutputItem) {
-        if (!item.isVideo) return
-        _uiState.update {
-            it.copy(
-                isRecoveryOpen = false,
-                currentTab = StudioTab.VIDEO,
-                videoJob = ActiveJobState(
-                    jobId = item.id,
-                    phase = JobPhase.COMPLETED,
-                    progress = 1f,
-                    statusText = appString(R.string.job_completed),
-                    resultUrl = item.url
-                )
-            )
-        }
+package com.example.data
+
+enum class StudioTab {
+    HOME,
+    CHAT,
+    IMAGE,
+    VIDEO,
+    NOTEBOOKS
+}
+
+enum class ConnectionStatus {
+    DISCONNECTED,
+    CHECKING,
+    CONNECTED
+}
+
+enum class ModelLoadSource {
+    HUGGINGFACE_DOWNLOAD,
+    KAGGLE_PRIVATE
+}
+
+enum class ImageSubTab {
+    GENERATE,
+    EDIT
+}
+
+enum class VideoSubTab {
+    TEXT_TO_VIDEO,
+    IMAGE_TO_VIDEO
+}
+
+enum class JobPhase {
+    IDLE,
+    SUBMITTING,
+    RUNNING,
+    COMPLETED,
+    FAILED
+}
+
+enum class AiTone(val label: String, val promptInstruction: String) {
+    DEFAULT("عادی و متعادل", "Respond clearly, directly, and naturally in the user's language."),
+    PROFESSIONAL("رسمی و تخصصی", "Use a formal, academic, and technically precise tone."),
+    FRIENDLY("صمیمی و محاوره‌ای", "Use a warm, friendly, and conversational Persian tone."),
+    CONCISE("کوتاه و خلاصه", "Be extremely concise, direct, and to the point without extra filler.")
+}
+
+data class ChatSettings(
+    val customSystemPrompt: String = "",
+    val tone: AiTone = AiTone.DEFAULT,
+    val contextMessagesCount: Int = 8,
+    val useGlobalMemory: Boolean = true,
+    val temperature: Float = 0.7f,
+    val maxTokens: Int = 750,
+    val disableThinking: Boolean = false
+)
+
+data class ChatSession(
+    val id: String,
+    val title: String,
+    val messages: List<ChatMessage> = emptyList(),
+    val settings: ChatSettings = ChatSettings(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+data class DynamicServer(
+    val id: String,
+    val serverNumber: Int,
+    val category: GeneratorCategory,
+    val modelId: String,
+    val modelName: String,
+    val useGpu: Boolean,
+    val url: String
+) {
+    fun getBadgeTitle(): String {
+        val hw = if (useGpu) "GPU" else "CPU"
+        val shortName = modelName.substringAfter("|").substringBefore("(").trim()
+        return "$shortName + $hw"
     }
 }
+
+data class HealthInfo(
+    val ok: Boolean = true,
+    val gpuName: String = "GPU T4 x2",
+    val vramText: String = "30GB VRAM",
+    val ramText: String = "30GB RAM",
+    val message: String = ""
+)
+
+data class ChatMessage(
+    val id: String,
+    val isUser: Boolean,
+    val text: String,
+    val webSearchUsed: Boolean = false,
+    val sources: List<String> = emptyList(),
+    val timestampMillis: Long = System.currentTimeMillis()
+)
+
+data class PickedImage(
+    val bytes: ByteArray,
+    val fileName: String,
+    val width: Int,
+    val height: Int
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PickedImage) return false
+        return fileName == other.fileName && width == other.width && height == other.height && bytes.contentEquals(other.bytes)
+    }
+
+    override fun hashCode(): Int {
+        var result = bytes.contentHashCode()
+        result = 31 * result + fileName.hashCode()
+        result = 31 * result + height
+        return result
+    }
+}
+
+data class ActiveJobState(
+    val jobId: String? = null,
+    val phase: JobPhase = JobPhase.IDLE,
+    val progress: Float = 0f,
+    val statusText: String = "",
+    val resultUrl: String? = null,
+    val errorText: String? = null
+)
+
+data class ServerOutputItem(
+    val id: String,
+    val fileName: String,
+    val url: String,
+    val isVideo: Boolean,
+    val sizeLabel: String = "",
+    val createdAtLabel: String = ""
+)
+
+data class StudioUiState(
+    val currentTab: StudioTab = StudioTab.HOME,
+
+    // لیست داینامیک سرورهای ساخته‌شده توسط کاربر
+    val dynamicServers: List<DynamicServer> = emptyList(),
+    val selectedTextServerId: String? = null,
+    val selectedImageServerId: String? = null,
+    val selectedVideoServerId: String? = null,
+
+    // وضعیت ثبت آدرس جدید
+    val pendingServerUrlInput: String = "",
+    val isVerifyingServerUrl: Boolean = false,
+
+    // فیلدهای سازگاری برای کشوی اتصال سریع
+    val textServerUrlInput: String = "",
+    val imageServerUrlInput: String = "",
+    val videoServerUrlInput: String = "",
+    val textConnectedUrl: String = "",
+    val imageConnectedUrl: String = "",
+    val videoConnectedUrl: String = "",
+
+    val textConnectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+    val imageConnectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+    val videoConnectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+
+    val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+    val isConnectionDrawerOpen: Boolean = false,
+    val connectionMessage: String? = null,
+    val healthInfo: HealthInfo = HealthInfo(),
+
+    // Home Quick Bridge
+    val bridgePersianIdea: String = "",
+
+    // Chat Multi-Session, Global Memory & Per-Chat Settings
+    val chatSessions: List<ChatSession> = emptyList(),
+    val activeChatSessionId: String? = null,
+    val globalAiMemory: String = "",
+    val isMemoryDialogOpen: Boolean = false,
+    val isChatSettingsOpen: Boolean = false,
+
+    // Chat Runtime
+    val webSearchEnabled: Boolean = true,
+    val chatInput: String = "",
+    val chatMessages: List<ChatMessage> = emptyList(),
+    val isChatLoading: Boolean = false,
+    val chatError: String? = null,
+
+    // Image Studio
+    val imageSubTab: ImageSubTab = ImageSubTab.GENERATE,
+    val imagePersianPrompt: String = "",
+    val imageEnglishPrompt: String = "",
+    val isImageTranslating: Boolean = false,
+    val editReferenceImage: PickedImage? = null,
+    val imageMaxDim: Int = 1024,
+    val imageAspectRatio: String = "9:16",
+    val imageSteps: Int = 20,
+    val imageCfg: Float = 3.5f,
+    val imageJob: ActiveJobState = ActiveJobState(),
+    val imageError: String? = null,
+
+    // Video Studio
+    val videoSubTab: VideoSubTab = VideoSubTab.TEXT_TO_VIDEO,
+    val videoPersianPrompt: String = "",
+    val videoEnglishPrompt: String = "",
+    val isVideoTranslating: Boolean = false,
+    val videoStartFrame: PickedImage? = null,
+    val videoDurationSeconds: Int = 5,
+    val videoAspectRatio: String = "9:16",
+    val videoJob: ActiveJobState = ActiveJobState(),
+    val videoError: String? = null,
+
+    // Recovery Gallery
+    val isRecoveryOpen: Boolean = false,
+    val isRecoveryLoading: Boolean = false,
+    val recoveryOutputs: List<ServerOutputItem> = emptyList(),
+    val recoveryError: String? = null,
+
+    // Busy transfer/download indicator
+    val isDownloadingMedia: Boolean = false
+)
