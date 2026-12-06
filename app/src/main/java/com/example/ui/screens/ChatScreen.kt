@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,13 +25,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,8 +49,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,15 +68,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ChatMessage
+import com.example.data.ChatSession
 import com.example.data.DynamicServer
 import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioErrorBanner
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.StudioAmber
 import com.example.ui.theme.StudioBg
 import com.example.ui.theme.StudioBlue
 import com.example.ui.theme.StudioBlueContainer
 import com.example.ui.theme.StudioBorder
 import com.example.ui.theme.StudioEmerald
+import com.example.ui.theme.StudioPurple
 import com.example.ui.theme.StudioSurface
 import com.example.ui.theme.StudioSurfaceElevated
 import com.example.ui.theme.StudioSurfaceInput
@@ -73,6 +91,16 @@ fun ChatScreen(
     availableTextServers: List<DynamicServer>,
     selectedTextServerId: String?,
     onSelectTextServer: (DynamicServer) -> Unit,
+    chatSessions: List<ChatSession>,
+    activeChatSessionId: String?,
+    onCreateNewChat: () -> Unit,
+    onSelectChatSession: (String) -> Unit,
+    onDeleteChatSession: (String) -> Unit,
+    globalAiMemory: String,
+    isMemoryDialogOpen: Boolean,
+    onOpenMemoryDialog: () -> Unit,
+    onCloseMemoryDialog: () -> Unit,
+    onSaveGlobalMemory: (String) -> Unit,
     webSearchEnabled: Boolean,
     chatInput: String,
     messages: List<ChatMessage>,
@@ -93,13 +121,190 @@ fun ChatScreen(
         }
     }
 
+    // دیالوگ ویرایش حافظه دائمی هوش مصنوعی
+    if (isMemoryDialogOpen) {
+        var memoryDraft by remember(globalAiMemory) { mutableStateOf(globalAiMemory) }
+        AlertDialog(
+            onDismissRequest = onCloseMemoryDialog,
+            containerColor = StudioSurface,
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Psychology, contentDescription = null, tint = StudioPurple)
+                    Text(
+                        text = "حافظه دائمی هوش مصنوعی",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = StudioTextPrimary
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "مواردی که می‌خواهید هوش مصنوعی همیشه در تمام چت‌ها بداند (مثلاً تخصص شما، زبان پاسخ، سبک کدنویسی و...) را بنویسید:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioTextSecondary
+                    )
+                    OutlinedTextField(
+                        value = memoryDraft,
+                        onValueChange = { memoryDraft = it },
+                        minLines = 4,
+                        maxLines = 8,
+                        placeholder = {
+                            Text(
+                                text = "مثال: من توسعه‌دهنده اندروید (Kotlin) و وب (PHP) هستم. پاسخ‌ها را کوتاه، دقیق و به زبان فارسی بنویس.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StudioTextSecondary.copy(alpha = 0.65f)
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = StudioSurfaceInput,
+                            unfocusedContainerColor = StudioSurfaceInput,
+                            focusedBorderColor = StudioPurple,
+                            unfocusedBorderColor = StudioBorder
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onSaveGlobalMemory(memoryDraft) },
+                    colors = ButtonDefaults.buttonColors(containerColor = StudioPurple, contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("ذخیره حافظه", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onCloseMemoryDialog) {
+                    Text("انصراف", color = StudioTextSecondary)
+                }
+            }
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // نوار انتخاب سریع سرورهای متنی فعال بالای صفحه چت
+        // ردیف اول: نوار مدیریت چت‌ها (چت جدید + حافظه دائمی + لیست بی‌نهایت گفتگو)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // دکمه چت جدید
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onCreateNewChat() },
+                shape = RoundedCornerShape(12.dp),
+                color = StudioBlue.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, StudioBlue)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = StudioBlue, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "چت جدید",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = StudioBlue
+                    )
+                }
+            }
+
+            // دکمه حافظه دائمی
+            val hasMemory = globalAiMemory.isNotBlank()
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onOpenMemoryDialog() },
+                shape = RoundedCornerShape(12.dp),
+                color = if (hasMemory) StudioPurple.copy(alpha = 0.22f) else StudioSurface,
+                border = BorderStroke(1.dp, if (hasMemory) StudioPurple else StudioBorder)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Psychology,
+                        contentDescription = null,
+                        tint = if (hasMemory) StudioPurple else StudioTextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (hasMemory) "حافظه فعال" else "حافظه",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (hasMemory) StudioPurple else StudioTextSecondary
+                    )
+                }
+            }
+
+            // تب‌های گفتگوهای ذخیره‌شده
+            chatSessions.forEach { session ->
+                val isCurrent = session.id == activeChatSessionId
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectChatSession(session.id) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isCurrent) StudioSurfaceElevated else StudioSurface,
+                    border = BorderStroke(
+                        width = if (isCurrent) 1.5.dp else 1.dp,
+                        color = if (isCurrent) StudioAmber else StudioBorder
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = if (isCurrent) StudioAmber else StudioTextSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = session.title,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
+                            ),
+                            color = if (isCurrent) StudioTextPrimary else StudioTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 120.dp)
+                        )
+                        if (chatSessions.size > 1) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "حذف گفتگو",
+                                tint = StudioTextSecondary.copy(alpha = 0.7f),
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .clickable { onDeleteChatSession(session.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // ردیف دوم: نوار انتخاب سریع سرورهای متنی فعال بالای صفحه چت
         if (availableTextServers.isNotEmpty()) {
             Row(
                 modifier = Modifier
@@ -122,7 +327,7 @@ fun ChatScreen(
                         )
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -158,7 +363,7 @@ fun ChatScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -169,8 +374,8 @@ fun ChatScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(
                                 if (webSearchEnabled) StudioBlue.copy(alpha = 0.18f)
                                 else StudioSurfaceElevated
@@ -181,7 +386,7 @@ fun ChatScreen(
                             imageVector = Icons.Rounded.Public,
                             contentDescription = null,
                             tint = if (webSearchEnabled) StudioBlue else StudioTextSecondary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     Column {
@@ -206,14 +411,14 @@ fun ChatScreen(
                         IconButton(
                             onClick = onClearChat,
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(38.dp)
                                 .testTag("chat_clear_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
                                 contentDescription = stringResource(R.string.chat_clear_cd),
                                 tint = StudioTextSecondary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
