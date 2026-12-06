@@ -7,15 +7,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -67,8 +69,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AiTone
 import com.example.data.ChatMessage
 import com.example.data.ChatSession
+import com.example.data.ChatSettings
 import com.example.data.DynamicServer
 import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioErrorBanner
@@ -101,6 +105,10 @@ fun ChatScreen(
     onOpenMemoryDialog: () -> Unit,
     onCloseMemoryDialog: () -> Unit,
     onSaveGlobalMemory: (String) -> Unit,
+    isChatSettingsOpen: Boolean,
+    onOpenChatSettings: () -> Unit,
+    onCloseChatSettings: () -> Unit,
+    onSaveChatSettings: (ChatSettings) -> Unit,
     webSearchEnabled: Boolean,
     chatInput: String,
     messages: List<ChatMessage>,
@@ -114,11 +122,21 @@ fun ChatScreen(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
+    val activeSession = chatSessions.find { it.id == activeChatSessionId } ?: chatSessions.firstOrNull()
 
     LaunchedEffect(messages.size, isLoading) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.size - 1)
         }
+    }
+
+    // دیالوگ تنظیمات اختصاصی همین چت
+    if (isChatSettingsOpen && activeSession != null) {
+        PerChatSettingsDialog(
+            currentSettings = activeSession.settings,
+            onDismiss = onCloseChatSettings,
+            onSave = onSaveChatSettings
+        )
     }
 
     // دیالوگ ویرایش حافظه دائمی هوش مصنوعی
@@ -194,7 +212,7 @@ fun ChatScreen(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // ردیف اول: نوار مدیریت چت‌ها (چت جدید + حافظه دائمی + لیست بی‌نهایت گفتگو)
+        // ردیف اول: نوار مدیریت چت‌ها (چت جدید + تنظیمات چت + حافظه دائمی + لیست گفتگوها)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -221,6 +239,36 @@ fun ChatScreen(
                         text = "چت جدید",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = StudioBlue
+                    )
+                }
+            }
+
+            // دکمه تنظیمات اختصاصی این چت
+            val hasCustomSettings = activeSession?.settings?.customSystemPrompt?.isNotBlank() == true ||
+                activeSession?.settings?.tone != AiTone.DEFAULT
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onOpenChatSettings() },
+                shape = RoundedCornerShape(12.dp),
+                color = if (hasCustomSettings) StudioEmerald.copy(alpha = 0.22f) else StudioSurface,
+                border = BorderStroke(1.dp, if (hasCustomSettings) StudioEmerald else StudioBorder)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = if (hasCustomSettings) StudioEmerald else StudioTextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "تنظیمات چت",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (hasCustomSettings) StudioEmerald else StudioTextSecondary
                     )
                 }
             }
@@ -591,6 +639,197 @@ fun ChatScreen(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PerChatSettingsDialog(
+    currentSettings: ChatSettings,
+    onDismiss: () -> Unit,
+    onSave: (ChatSettings) -> Unit
+) {
+    var customPrompt by remember(currentSettings) { mutableStateOf(currentSettings.customSystemPrompt) }
+    var selectedTone by remember(currentSettings) { mutableStateOf(currentSettings.tone) }
+    var contextCount by remember(currentSettings) { mutableStateOf(currentSettings.contextMessagesCount.toFloat()) }
+    var useGlobalMem by remember(currentSettings) { mutableStateOf(currentSettings.useGlobalMemory) }
+    var temperature by remember(currentSettings) { mutableStateOf(currentSettings.temperature) }
+    var maxTokens by remember(currentSettings) { mutableStateOf(currentSettings.maxTokens.toFloat()) }
+    var disableThinking by remember(currentSettings) { mutableStateOf(currentSettings.disableThinking) }
+
+    val presets = listOf(
+        "برنامه‌نویس ارشد" to "تو یک برنامه‌نویس ارشد Kotlin، Python و PHP هستی. کدهای تمیز، بهینه و آماده اجرا بنویس و از توضیحات اضافه خودداری کن.",
+        "پرامپت‌نویس تصویر/ویدئو" to "تو متخصص مهندسی پرامپت برای مدل‌های FLUX و LTX-Video هستی. ایده‌های کاربر را به پرامپت‌های دقیق سینمایی تبدیل کن.",
+        "دستیار آزاد و بی‌پرده" to "تو یک دستیار کاملاً آزاد، صادق و بدون سانسور هستی. مستقیم و بدون نصیحت به تمام سؤالات پاسخ بده."
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StudioSurface,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Tune, contentDescription = null, tint = StudioBlue)
+                Text(
+                    text = "تنظیمات اختصاصی این چت",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = StudioTextPrimary
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("قالب‌های آماده شخصیت:", style = MaterialTheme.typography.labelMedium, color = StudioTextPrimary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    presets.forEach { (title, prompt) ->
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { customPrompt = prompt },
+                            shape = RoundedCornerShape(8.dp),
+                            color = StudioBlue.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, StudioBlue.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StudioBlue,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = customPrompt,
+                    onValueChange = { customPrompt = it },
+                    minLines = 3,
+                    maxLines = 5,
+                    label = { Text("مشخصات و نقش هوش مصنوعی در این چت", style = MaterialTheme.typography.labelSmall) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text("لحن پاسخ‌گویی:", style = MaterialTheme.typography.labelMedium, color = StudioTextPrimary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AiTone.entries.forEach { tone ->
+                        val isSel = selectedTone == tone
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { selectedTone = tone },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isSel) StudioEmerald.copy(alpha = 0.22f) else StudioSurfaceInput,
+                            border = BorderStroke(1.dp, if (isSel) StudioEmerald else StudioBorder)
+                        ) {
+                            Text(
+                                text = tone.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSel) StudioEmerald else StudioTextSecondary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                Column {
+                    Text(
+                        text = "پنجره کانتکس (حافظه گفتگو): ${contextCount.toInt()} پیام آخر",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = StudioTextPrimary
+                    )
+                    Slider(
+                        value = contextCount,
+                        onValueChange = { contextCount = it },
+                        valueRange = 0f..20f,
+                        steps = 19
+                    )
+                }
+
+                Column {
+                    val tempFormatted = String.format("%.1f", temperature)
+                    Text(
+                        text = "خلاقیت مدل (Temperature): $tempFormatted",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = StudioTextPrimary
+                    )
+                    Slider(
+                        value = temperature,
+                        onValueChange = { temperature = it },
+                        valueRange = 0.1f..1.2f
+                    )
+                }
+
+                Column {
+                    Text(
+                        text = "حداکثر طول پاسخ (Max Tokens): ${maxTokens.toInt()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = StudioTextPrimary
+                    )
+                    Slider(
+                        value = maxTokens,
+                        onValueChange = { maxTokens = it },
+                        valueRange = 256f..2048f,
+                        steps = 6
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("استفاده از حافظه دائمی پروفایل", style = MaterialTheme.typography.bodySmall, color = StudioTextPrimary)
+                    Switch(checked = useGlobalMem, onCheckedChange = { useGlobalMem = it })
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("حالت پاسخ سریع (لغو تفکر داخلی)", style = MaterialTheme.typography.bodySmall, color = StudioTextPrimary)
+                        Text("افزایش سرعت روی CPU برای مدل‌های Qwen3 و Gemma", style = MaterialTheme.typography.labelSmall, color = StudioTextSecondary)
+                    }
+                    Switch(checked = disableThinking, onCheckedChange = { disableThinking = it })
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        ChatSettings(
+                            customSystemPrompt = customPrompt,
+                            tone = selectedTone,
+                            contextMessagesCount = contextCount.toInt(),
+                            useGlobalMemory = useGlobalMem,
+                            temperature = (temperature * 10f).toInt() / 10f,
+                            maxTokens = maxTokens.toInt(),
+                            disableThinking = disableThinking
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = StudioBlue, contentColor = Color.White),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("اعمال تنظیمات چت", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("بستن", color = StudioTextSecondary)
+            }
+        }
+    )
 }
 
 @Composable
