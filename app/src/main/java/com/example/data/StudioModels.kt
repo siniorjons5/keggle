@@ -82,7 +82,7 @@ data class CategorizedMemory(
 data class GeminiSettings(
     val enabled: Boolean = false,
     val apiKey: String = "",
-    val modelName: String = "gemini-2.5-flash",
+    val modelName: String = "gemini-3.5-flash-lite",
     val fetchedModels: List<String> = emptyList(),
     val maxRequestsPerMinute: Int = 10,
     val minuteTokenLimit: Int = 2500,
@@ -143,7 +143,7 @@ data class DynamicServer(
     fun getBadgeTitle(): String {
         val hw = if (useGpu) "GPU" else "CPU"
         val shortName = modelName.substringAfter("|").substringBefore("(").trim()
-        return "$shortName + $hw"
+        return "$shortName +$hw"
     }
 }
 
