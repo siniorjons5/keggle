@@ -122,6 +122,26 @@ class StudioPreferences(context: Context) {
         return prefs.getString("global_ai_memory", "") ?: ""
     }
 
+    fun saveAppDefaultSettings(settings: AppDefaultSettings) {
+        prefs.edit()
+            .putString("app_default_tone", settings.defaultTone.name)
+            .putInt("app_default_context", settings.defaultContextCount)
+            .putBoolean("app_default_web_search", settings.defaultWebSearch)
+            .putBoolean("app_default_disable_thinking", settings.defaultDisableThinking)
+            .apply()
+    }
+
+    fun getAppDefaultSettings(): AppDefaultSettings {
+        return AppDefaultSettings(
+            defaultTone = runCatching {
+                AiTone.valueOf(prefs.getString("app_default_tone", "DEFAULT") ?: "DEFAULT")
+            }.getOrDefault(AiTone.DEFAULT),
+            defaultContextCount = prefs.getInt("app_default_context", 8),
+            defaultWebSearch = prefs.getBoolean("app_default_web_search", true),
+            defaultDisableThinking = prefs.getBoolean("app_default_disable_thinking", false)
+        )
+    }
+
     fun saveChatSessions(sessions: List<ChatSession>, activeId: String?) {
         val arr = JSONArray()
         sessions.forEach { session ->
@@ -136,6 +156,7 @@ class StudioPreferences(context: Context) {
             sObj.put("contextMessagesCount", session.settings.contextMessagesCount)
             sObj.put("useGlobalMemory", session.settings.useGlobalMemory)
             sObj.put("temperature", session.settings.temperature.toDouble())
+            sObj.put("topP", session.settings.topP.toDouble())
             sObj.put("maxTokens", session.settings.maxTokens)
             sObj.put("disableThinking", session.settings.disableThinking)
             obj.put("settings", sObj)
@@ -179,6 +200,7 @@ class StudioPreferences(context: Context) {
                         contextMessagesCount = sObj.optInt("contextMessagesCount", 8),
                         useGlobalMemory = sObj.optBoolean("useGlobalMemory", true),
                         temperature = sObj.optDouble("temperature", 0.7).toFloat(),
+                        topP = sObj.optDouble("topP", 0.9).toFloat(),
                         maxTokens = sObj.optInt("maxTokens", 750),
                         disableThinking = sObj.optBoolean("disableThinking", false)
                     )
