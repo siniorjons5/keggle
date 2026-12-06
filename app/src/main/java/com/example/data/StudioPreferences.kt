@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Calendar
 
 data class SavedServerUrls(
     val textUrl: String = "",
@@ -130,7 +131,6 @@ class StudioPreferences(context: Context) {
         val rules = prefs.getString("mem_response_rules", null)
         val projects = prefs.getString("mem_active_projects", "") ?: ""
 
-        // مهاجرت خودکار حافظه قدیمی در صورت وجود و خالی بودن کلیدهای جدید
         val resolvedRules = if (rules == null && legacy.isNotBlank()) {
             legacy
         } else {
@@ -163,6 +163,111 @@ class StudioPreferences(context: Context) {
             defaultWebSearch = prefs.getBoolean("app_default_web_search", true),
             defaultDisableThinking = prefs.getBoolean("app_default_disable_thinking", false)
         )
+    }
+
+    fun saveGeminiSettings(s: GeminiSettings) {
+        prefs.edit()
+            .putBoolean("gemini_enabled", s.enabled)
+            .putString("gemini_api_key", s.apiKey)
+            .putString("gemini_model_name", s.modelName)
+            .putString("gemini_fetched_models", JSONArray(s.fetchedModels).toString())
+            .putInt("gemini_rpm_limit", s.maxRequestsPerMinute)
+            .putInt("gemini_min_limit", s.minuteTokenLimit)
+            .putInt("gemini_min_alert", s.minuteAlertPercent)
+            .putInt("gemini_day_limit", s.dailyTokenLimit)
+            .putInt("gemini_day_alert", s.dailyAlertPercent)
+            .putInt("gemini_week_limit", s.weeklyTokenLimit)
+            .putInt("gemini_week_alert", s.weeklyAlertPercent)
+            .apply()
+    }
+
+    fun getGeminiSettings(): GeminiSettings {
+        val rawList = prefs.getString("gemini_fetched_models", "[]") ?: "[]"
+        val models = runCatching {
+            val arr = JSONArray(rawList)
+            List(arr.length()) { arr.getString(it) }
+        }.getOrDefault(emptyList())
+
+        return GeminiSettings(
+            enabled = prefs.getBoolean("gemini_enabled", false),
+            apiKey = prefs.getString("gemini_api_key", "") ?: "",
+            modelName = prefs.getString("gemini_model_name", "gemini-2.5-flash") ?: "gemini-2.5-flash",
+            fetchedModels = models,
+            maxRequestsPerMinute = prefs.getInt("gemini_rpm_limit", 10),
+            minuteTokenLimit = prefs.getInt("gemini_min_limit", 2500),
+            minuteAlertPercent = prefs.getInt("gemini_min_alert", 90),
+            dailyTokenLimit = prefs.getInt("gemini_day_limit", 5000),
+            dailyAlertPercent = prefs.getInt("gemini_day_alert", 90),
+            weeklyTokenLimit = prefs.getInt("gemini_week_limit", 10000),
+            weeklyAlertPercent = prefs.getInt("gemini_week_alert", 90)
+        )
+    }
+
+    fun getNormalizedGeminiUsage(): GeminiUsageStats {
+        val now = System.currentTimeMillis()
+        val cal = Calendar.getInstance()
+        val currentDayKey = cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
+        val currentWeekKey = cal.get(Calendar.YEAR) * 100 + cal.get(Calendar.WEEK_OF_YEAR)
+
+        val savedMinStart = prefs.getLong("gemini_usage_min_start", now)
+        val isSameMinute = (now - savedMinStart) < 60_000L
+        val savedDayKey = prefs.getInt("gemini_usage_day_key", currentDayKey)
+        val savedWeekKey = prefs.getInt("gemini_usage_week_key", currentWeekKey)
+
+        return GeminiUsageStats(
+            minuteTokens = if (isSameMinute) prefs.getInt("gemini_usage_min_tokens", 0) else 0,
+            minuteRequests = if (isSameMinute) prefs.getInt("gemini_usage_min_reqs", 0) else 0,
+            minuteWindowStartMillis = if (isSameMinute) savedMinStart else now,
+            dailyTokens = if (savedDayKey == currentDayKey) prefs.getInt("gemini_usage_day_tokens", 0) else 0,
+            dailyRequests = if (savedDayKey == currentDayKey) prefs.getInt("gemini_usage_day_reqs", 0) else 0,
+            dayKey = currentDayKey,
+            weeklyTokens = if (savedWeekKey == currentWeekKey) prefs.getInt("gemini_usage_week_tokens", 0) else 0,
+            weeklyRequests = if (savedWeekKey == currentWeekKey) prefs.getInt("gemini_usage_week_reqs", 0) else 0,
+            weekKey = currentWeekKey
+        )
+    }
+
+    fun recordGeminiUsage(tokensUsed: Int): GeminiUsageStats {
+        val current = getNormalizedGeminiUsage()
+        val updated = current.copy(
+            minuteTokens = current.minuteTokens + tokensUsed,
+            minuteRequests = current.minuteRequests + 1,
+            dailyTokens = current.dailyTokens + tokensUsed,
+            dailyRequests = current.dailyRequests + 1,
+            weeklyTokens = current.weeklyTokens + tokensUsed,
+            weeklyRequests = current.weeklyRequests + 1
+        )
+        prefs.edit()
+            .putInt("gemini_usage_min_tokens", updated.minuteTokens)
+            .putInt("gemini_usage_min_reqs", updated.minuteRequests)
+            .putLong("gemini_usage_min_start", updated.minuteWindowStartMillis)
+            .putInt("gemini_usage_day_tokens", updated.dailyTokens)
+            .putInt("gemini_usage_day_reqs", updated.dailyRequests)
+            .putInt("gemini_usage_day_key", updated.dayKey)
+            .putInt("gemini_usage_week_tokens", updated.weeklyTokens)
+            .putInt("gemini_usage_week_reqs", updated.weeklyRequests)
+            .putInt("gemini_usage_week_key", updated.weekKey)
+            .apply()
+        return updated
+    }
+
+    fun resetGeminiUsage(): GeminiUsageStats {
+        val now = System.currentTimeMillis()
+        val cal = Calendar.getInstance()
+        val dayKey = cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
+        val weekKey = cal.get(Calendar.YEAR) * 100 + cal.get(Calendar.WEEK_OF_YEAR)
+        prefs.edit()
+            .putInt("gemini_usage_min_tokens", 0)
+            .putInt("gemini_usage_min_reqs", 0)
+            .putLong("gemini_usage_min_start", now)
+            .putInt("gemini_usage_day_tokens", 0)
+            .putInt("gemini_usage_day_reqs", 0)
+            .putInt("gemini_usage_day_key", dayKey)
+            .putInt("gemini_usage_week_tokens", 0)
+            .putInt("gemini_usage_week_reqs", 0)
+            .putInt("gemini_usage_week_key", weekKey)
+            .apply()
+        return GeminiUsageStats(minuteWindowStartMillis = now, dayKey = dayKey, weekKey = weekKey)
     }
 
     fun saveChatSessions(sessions: List<ChatSession>, activeId: String?) {
