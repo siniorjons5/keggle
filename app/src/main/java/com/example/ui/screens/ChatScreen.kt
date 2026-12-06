@@ -752,7 +752,7 @@ fun GeminiSettingsDialog(
         return GeminiSettings(
             enabled = enabledDraft,
             apiKey = apiKeyDraft.trim(),
-            modelName = modelNameDraft.trim().ifBlank { "gemini-2.5-flash" },
+            modelName = modelNameDraft.trim().ifBlank { "gemini-3.5-flash-lite" },
             fetchedModels = currentSettings.fetchedModels,
             maxRequestsPerMinute = rpmDraft.toIntOrNull()?.coerceIn(1, 120) ?: currentSettings.maxRequestsPerMinute,
             minuteTokenLimit = minLimitDraft.toIntOrNull()?.coerceAtLeast(100) ?: currentSettings.minuteTokenLimit,
@@ -850,7 +850,7 @@ fun GeminiSettingsDialog(
                     value = modelNameDraft,
                     onValueChange = { modelNameDraft = it },
                     singleLine = true,
-                    label = { Text("نام مدل (مثلاً gemini-2.5-flash)", style = MaterialTheme.typography.labelSmall) },
+                    label = { Text("نام مدل (مثلاً gemini-3.5-flash-lite)", style = MaterialTheme.typography.labelSmall) },
                     textStyle = MaterialTheme.typography.bodySmall.copy(
                         color = StudioTextPrimary,
                         fontFamily = JetBrainsMonoFontFamily
