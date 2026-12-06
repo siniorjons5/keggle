@@ -8,6 +8,7 @@ import com.example.R
 import com.example.data.ActiveJobState
 import com.example.data.AiModelSpec
 import com.example.data.AppDefaultSettings
+import com.example.data.CategorizedMemory
 import com.example.data.ChatMessage
 import com.example.data.ChatSession
 import com.example.data.ChatSettings
@@ -62,7 +63,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
             val loadedDefaults = preferences.getAppDefaultSettings()
             val (loadedSessions, loadedActiveId) = preferences.loadChatSessions()
-            val loadedMemory = preferences.getGlobalMemory()
+            val loadedMemory = preferences.getCategorizedMemory()
             val initialSessions = loadedSessions.ifEmpty {
                 listOf(
                     ChatSession(
@@ -95,7 +96,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     chatSessions = initialSessions,
                     activeChatSessionId = activeSession.id,
                     chatMessages = activeSession.messages,
-                    globalAiMemory = loadedMemory
+                    categorizedMemory = loadedMemory
                 )
             }
             syncDynamicServersToCategoryUrls()
@@ -595,15 +596,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(isMemoryDialogOpen = false) }
     }
 
-    fun saveGlobalAiMemory(newMemory: String) {
-        preferences.saveGlobalMemory(newMemory.trim())
+    fun saveCategorizedMemory(newMemory: CategorizedMemory) {
+        val trimmed = CategorizedMemory(
+            personalInfo = newMemory.personalInfo.trim(),
+            skillsAndTools = newMemory.skillsAndTools.trim(),
+            responseRules = newMemory.responseRules.trim(),
+            activeProjects = newMemory.activeProjects.trim()
+        )
+        preferences.saveCategorizedMemory(trimmed)
         _uiState.update {
             it.copy(
-                globalAiMemory = newMemory.trim(),
+                categorizedMemory = trimmed,
                 isMemoryDialogOpen = false
             )
         }
-        emitMessage("✅ حافظه دائمی هوش مصنوعی ذخیره شد.")
+        emitMessage("✅ حافظه بخش‌بندی‌شده هوش مصنوعی ذخیره شد.")
     }
 
     fun openChatSettings() {
@@ -672,10 +679,107 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(chatError = null) }
     }
 
+    private fun extractSaveCommandPayload(input: String): String? {
+        val prefixes = listOf(
+            "اینو ذخیره کن",
+            "این را ذخیره کن",
+            "در حافظه ثبت کن",
+            "به حافظه اضافه کن",
+            "ذخیره کن"
+        )
+        val trimmed = input.trim()
+        for (prefix in prefixes) {
+            if (trimmed.startsWith(prefix)) {
+                return trimmed.removePrefix(prefix).trimStart(':', '：', '-', '،', ' ').trim()
+            }
+        }
+        return null
+    }
+
     fun sendChatMessage() {
         val text = _uiState.value.chatInput.trim()
         if (text.isBlank() || _uiState.value.isChatLoading) return
         val baseUrl = resolveTextBaseUrl() ?: return
+
+        val memoryPayload = extractSaveCommandPayload(text)
+        if (memoryPayload != null) {
+            val userMsg = ChatMessage(
+                id = UUID.randomUUID().toString(),
+                isUser = true,
+                text = text,
+                webSearchUsed = false
+            )
+            val withUserMsgs = _uiState.value.chatMessages + userMsg
+            syncActiveSessionMessages(withUserMsgs, firstUserPrompt = text)
+            _uiState.update {
+                it.copy(
+                    chatInput = "",
+                    isChatLoading = true,
+                    chatError = null
+                )
+            }
+
+            if (memoryPayload.isBlank()) {
+                val warnMsg = ChatMessage(
+                    id = UUID.randomUUID().toString(),
+                    isUser = false,
+                    text = "⚠️ لطفاً بعد از دستور ذخیره، مطلب مورد نظرتان را بنویسید (مثلاً: «اینو ذخیره کن: من برنامه‌نویس کاتلین هستم»)."
+                )
+                syncActiveSessionMessages(_uiState.value.chatMessages + warnMsg)
+                _uiState.update { it.copy(isChatLoading = false) }
+                return
+            }
+
+            viewModelScope.launch {
+                val res = apiClient.extractAndOrganizeMemory(baseUrl, memoryPayload)
+                res.onSuccess { (category, editedFact) ->
+                    val currentMem = _uiState.value.categorizedMemory
+                    fun appendBullet(existing: String, item: String): String {
+                        val bullet = "• $item"
+                        return if (existing.isBlank()) bullet else "${existing.trim()}\n$bullet"
+                    }
+
+                    val (updatedMem, categoryFaLabel) = when (category) {
+                        "personal" -> currentMem.copy(
+                            personalInfo = appendBullet(currentMem.personalInfo, editedFact)
+                        ) to "مشخصات فردی کاربر"
+                        "skills" -> currentMem.copy(
+                            skillsAndTools = appendBullet(currentMem.skillsAndTools, editedFact)
+                        ) to "مهارت‌ها و ابزارها"
+                        "projects" -> currentMem.copy(
+                            activeProjects = appendBullet(currentMem.activeProjects, editedFact)
+                        ) to "پروژه‌ها و کارهای جاری"
+                        else -> currentMem.copy(
+                            responseRules = appendBullet(currentMem.responseRules, editedFact)
+                        ) to "قوانین پاسخ‌گویی"
+                    }
+
+                    preferences.saveCategorizedMemory(updatedMem)
+                    val confirmReply = ChatMessage(
+                        id = UUID.randomUUID().toString(),
+                        isUser = false,
+                        text = "✅ در حافظه دائمی ذخیره شد:\n• بخش: $categoryFaLabel\n• متن ثبت‌شده: «$editedFact»"
+                    )
+                    syncActiveSessionMessages(_uiState.value.chatMessages + confirmReply)
+                    _uiState.update {
+                        it.copy(
+                            categorizedMemory = updatedMem,
+                            isChatLoading = false,
+                            textConnectionStatus = ConnectionStatus.CONNECTED,
+                            connectionStatus = ConnectionStatus.CONNECTED
+                        )
+                    }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isChatLoading = false,
+                            chatError = err.message ?: appString(R.string.msg_connection_failed)
+                        )
+                    }
+                }
+            }
+            return
+        }
 
         val activeSession = _uiState.value.chatSessions.find { it.id == _uiState.value.activeChatSessionId }
         val chatSettings = activeSession?.settings ?: ChatSettings()
@@ -708,8 +812,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             if (chatSettings.customSystemPrompt.isNotBlank()) {
                 append("\n[دستورالعمل اختصاصی این گفتگو]:\n${chatSettings.customSystemPrompt.trim()}")
             }
-            if (chatSettings.useGlobalMemory && _uiState.value.globalAiMemory.isNotBlank()) {
-                append("\n[حافظه دائمی کاربر]:\n${_uiState.value.globalAiMemory.trim()}")
+            if (chatSettings.useGlobalMemory) {
+                val memBlock = _uiState.value.categorizedMemory.toSystemPromptBlock()
+                if (memBlock.isNotBlank()) {
+                    append(memBlock)
+                }
             }
         }
 
