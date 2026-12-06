@@ -175,21 +175,12 @@ fun MobileAIStudioApp(
                                 healthInfo = state.healthInfo,
                                 bridgeIdea = state.bridgePersianIdea,
                                 dynamicServers = state.dynamicServers,
-                                isCreatingNotebook = state.isCreatingNotebook,
-                                lastCreatedEditUrl = state.lastCreatedEditUrl,
                                 pendingServerUrlInput = state.pendingServerUrlInput,
                                 isVerifyingServerUrl = state.isVerifyingServerUrl,
                                 textConnectionStatus = state.textConnectionStatus,
                                 imageConnectionStatus = state.imageConnectionStatus,
                                 videoConnectionStatus = state.videoConnectionStatus,
                                 connectionMessage = state.connectionMessage,
-                                onCreateServerNotebook = { model, useGpu ->
-                                    viewModel.createKaggleServerNotebook(model, useGpu) { urlToOpen ->
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(urlToOpen)))
-                                        }
-                                    }
-                                },
                                 onPendingServerUrlChange = viewModel::updatePendingServerUrlInput,
                                 onConfirmRegisterServer = viewModel::registerDynamicServer,
                                 onSelectDynamicServer = viewModel::selectActiveServer,
@@ -207,6 +198,16 @@ fun MobileAIStudioApp(
                                 availableTextServers = state.dynamicServers.filter { it.category == GeneratorCategory.TEXT },
                                 selectedTextServerId = state.selectedTextServerId,
                                 onSelectTextServer = viewModel::selectActiveServer,
+                                chatSessions = state.chatSessions,
+                                activeChatSessionId = state.activeChatSessionId,
+                                onCreateNewChat = viewModel::createNewChatSession,
+                                onSelectChatSession = viewModel::selectChatSession,
+                                onDeleteChatSession = viewModel::deleteChatSession,
+                                globalAiMemory = state.globalAiMemory,
+                                isMemoryDialogOpen = state.isMemoryDialogOpen,
+                                onOpenMemoryDialog = viewModel::openMemoryDialog,
+                                onCloseMemoryDialog = viewModel::closeMemoryDialog,
+                                onSaveGlobalMemory = viewModel::saveGlobalAiMemory,
                                 webSearchEnabled = state.webSearchEnabled,
                                 chatInput = state.chatInput,
                                 messages = state.chatMessages,
