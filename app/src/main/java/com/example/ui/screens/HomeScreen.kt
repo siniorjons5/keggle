@@ -25,37 +25,40 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.FolderSpecial
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,10 +79,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AiModelSpec
 import com.example.data.ConnectionStatus
+import com.example.data.DynamicServer
 import com.example.data.GeneratorCategory
 import com.example.data.HealthInfo
 import com.example.data.KaggleServerTemplate
@@ -101,12 +104,20 @@ import com.example.ui.theme.StudioTextSecondary
 fun HomeScreen(
     healthInfo: HealthInfo,
     bridgeIdea: String,
+    dynamicServers: List<DynamicServer>,
+    isCreatingNotebook: Boolean,
+    lastCreatedEditUrl: String?,
+    pendingServerUrlInput: String,
+    isVerifyingServerUrl: Boolean,
     textConnectionStatus: ConnectionStatus,
     imageConnectionStatus: ConnectionStatus,
     videoConnectionStatus: ConnectionStatus,
     connectionMessage: String?,
-    onLaunchRemoteModel: (AiModelSpec, String) -> Unit,
-    onStopRemoteCategory: (GeneratorCategory) -> Unit,
+    onCreateServerNotebook: (AiModelSpec, Boolean) -> Unit,
+    onPendingServerUrlChange: (String) -> Unit,
+    onConfirmRegisterServer: (AiModelSpec, Boolean, String) -> Unit,
+    onSelectDynamicServer: (DynamicServer) -> Unit,
+    onRemoveDynamicServer: (String) -> Unit,
     onBridgeIdeaChange: (String) -> Unit,
     onOpenChat: () -> Unit,
     onOpenImage: () -> Unit,
@@ -119,22 +130,22 @@ fun HomeScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
 
-    var selectedCategory by remember { mutableStateOf(GeneratorCategory.IMAGE) }
+    var selectedCategory by remember { mutableStateOf(GeneratorCategory.TEXT) }
     val modelsInCategory = remember(selectedCategory) {
         KaggleServerTemplate.ALL_MODELS.filter { it.category == selectedCategory }
     }
     var selectedModel by remember(selectedCategory) {
         mutableStateOf(modelsInCategory.first())
     }
-    var driveFolderIdInput by remember { mutableStateOf("") }
+    var useGpu by remember { mutableStateOf(false) }
 
-    val activeStatusForCategory = when (selectedCategory) {
-        GeneratorCategory.TEXT -> textConnectionStatus
-        GeneratorCategory.IMAGE -> imageConnectionStatus
-        GeneratorCategory.VIDEO -> videoConnectionStatus
+    // قفل کردن گرافیک روی روشن برای عکس و ویدئو
+    LaunchedEffect(selectedCategory, selectedModel) {
+        useGpu = when (selectedCategory) {
+            GeneratorCategory.IMAGE, GeneratorCategory.VIDEO -> true
+            GeneratorCategory.TEXT -> !selectedModel.isCpuOnly
+        }
     }
-    val isCategoryBusy = activeStatusForCategory == ConnectionStatus.CHECKING
-    val isCategoryConnected = activeStatusForCategory == ConnectionStatus.CONNECTED
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -228,7 +239,7 @@ fun HomeScreen(
             }
         }
 
-        // 2. کنترل از راه دور و استارت خودکار سرورهای Kaggle (Zero-Touch)
+        // 2. بخش ایجاد سرور جدید و لیست سرورهای داینامیک فعال
         item {
             StudioCard(
                 borderColor = StudioEmerald.copy(alpha = 0.55f)
@@ -253,12 +264,12 @@ fun HomeScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "کنترل خودکار سرور Kaggle (بدون خروج از اپ)",
+                            text = "ایجاد و مدیریت سرورهای هوشمند",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = StudioTextPrimary
                         )
                         Text(
-                            text = "مدل دلخواه را انتخاب و مستقیماً روی کگل استارت یا متوقف کنید",
+                            text = "مدل را انتخاب کنید، نوت‌بوک بسازید و آدرس کپی‌شده را ثبت کنید",
                             style = MaterialTheme.typography.bodySmall,
                             color = StudioTextSecondary
                         )
@@ -267,15 +278,15 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // انتخاب بین ۳ قسمت: کار با متن / کار با عکس / تولید ویدئو
+                // انتخاب دسته سرور (متن / عکس / ویدئو)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val tabs = listOf(
-                        Triple(GeneratorCategory.TEXT, "کار با متن", textConnectionStatus),
-                        Triple(GeneratorCategory.IMAGE, "کار با عکس", imageConnectionStatus),
-                        Triple(GeneratorCategory.VIDEO, "تولید ویدئو", videoConnectionStatus)
+                        Triple(GeneratorCategory.TEXT, "متن", textConnectionStatus),
+                        Triple(GeneratorCategory.IMAGE, "عکس", imageConnectionStatus),
+                        Triple(GeneratorCategory.VIDEO, "ویدئو", videoConnectionStatus)
                     )
                     tabs.forEach { (cat, label, status) ->
                         val isSelected = selectedCategory == cat
@@ -284,19 +295,13 @@ fun HomeScreen(
                             GeneratorCategory.IMAGE -> StudioEmerald
                             GeneratorCategory.VIDEO -> StudioPurple
                         }
-                        val statusDot = when (status) {
-                            ConnectionStatus.CONNECTED -> "🟢 "
-                            ConnectionStatus.CHECKING -> "🟡 "
-                            ConnectionStatus.DISCONNECTED -> ""
-                        }
+                        val statusDot = if (status == ConnectionStatus.CONNECTED) "🟢 " else ""
 
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    selectedCategory = cat
-                                },
+                                .clickable { selectedCategory = cat },
                             shape = RoundedCornerShape(12.dp),
                             color = if (isSelected) color.copy(alpha = 0.22f) else StudioSurfaceInput,
                             border = BorderStroke(
@@ -322,57 +327,10 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // نوار وضعیت زنده سرور انتخاب‌شده
-                if (isCategoryBusy || isCategoryConnected || !connectionMessage.isNullOrBlank()) {
-                    val bannerColor = when {
-                        isCategoryConnected -> StudioEmerald
-                        isCategoryBusy -> StudioAmber
-                        else -> StudioBlue
-                    }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = bannerColor.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, bannerColor.copy(alpha = 0.45f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (isCategoryBusy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = bannerColor
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = if (isCategoryConnected) Icons.Rounded.CloudDone else Icons.Rounded.CloudSync,
-                                    contentDescription = null,
-                                    tint = bannerColor,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Text(
-                                text = connectionMessage ?: if (isCategoryConnected) {
-                                    "سرور بخش ${selectedCategory.title} آنلاین و آماده استفاده است."
-                                } else {
-                                    "در حال راه‌اندازی نوت‌بوک روی کگل..."
-                                },
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                color = StudioTextPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                // لیست هوش مصنوعی‌های این بخش با مشخصات کامل کنار هر مدل
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // لیست مدل‌های این دسته
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     modelsInCategory.forEach { model ->
                         val isSelected = selectedModel.id == model.id
                         val accentColor = when (selectedCategory) {
@@ -384,231 +342,242 @@ fun HomeScreen(
                             model = model,
                             isSelected = isSelected,
                             accentColor = accentColor,
-                            onSelect = {
-                                selectedModel = model
-                            }
+                            onSelect = { selectedModel = model }
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // باکس توضیحات فنی و راهنمای مدل انتخاب شده
+                // سوئیچ گرافیک (روشن / خاموش) - قفل روی روشن برای عکس و ویدئو
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = StudioAmber.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, StudioAmber.copy(alpha = 0.35f))
+                    shape = RoundedCornerShape(12.dp),
+                    color = StudioSurfaceInput,
+                    border = BorderStroke(1.dp, if (useGpu) StudioEmerald.copy(alpha = 0.5f) else StudioBorder)
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = StudioAmber,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "راهنمای اجرای ${selectedModel.name}:",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = StudioAmber
+                                text = if (useGpu) "⚡ گرافیک روشن (GPU T4 x2)" else "🧊 گرافیک خاموش (CPU رایگان)",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (useGpu) StudioEmerald else StudioTextPrimary
                             )
                             Text(
-                                text = selectedModel.usageNotes,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = StudioTextPrimary.copy(alpha = 0.9f),
-                                lineHeight = 18.sp
+                                text = if (selectedCategory != GeneratorCategory.TEXT) {
+                                    "برای بخش عکس و ویدئو گرافیک به صورت پیش‌فرض روشن است"
+                                } else {
+                                    "برای متن می‌توانید بین CPU رایگان یا GPU انتخاب کنید"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StudioTextSecondary
                             )
                         }
+                        Switch(
+                            checked = useGpu,
+                            enabled = (selectedCategory == GeneratorCategory.TEXT),
+                            onCheckedChange = { useGpu = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = StudioEmerald
+                            )
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // فیلد اختیاری آیدی فولدر گوگل درایو
-                OutlinedTextField(
-                    value = driveFolderIdInput,
-                    onValueChange = { driveFolderIdInput = it },
-                    singleLine = true,
-                    label = {
-                        Text(
-                            text = "آیدی فولدر در Google Drive (اختیاری - مدل‌های Private خودکار مانت می‌شوند)",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    },
-                    placeholder = {
-                        Text(
-                            text = "مثال: 1A2B3C4D5E6F...",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = StudioTextSecondary.copy(alpha = 0.6f)
-                        )
-                    },
-                    textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = StudioSurfaceInput,
-                        unfocusedContainerColor = StudioSurfaceInput,
-                        focusedBorderColor = StudioEmerald,
-                        unfocusedBorderColor = StudioBorder
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // دکمه اصلی ۱: استارت مستقیم و خودکار روی کگل
+                // دکمه ۱: ایجاد سرور (ساخت نوت‌بوک در کگل)
                 Button(
-                    onClick = {
-                        onLaunchRemoteModel(selectedModel, driveFolderIdInput)
-                    },
-                    enabled = !isCategoryBusy,
+                    onClick = { onCreateServerNotebook(selectedModel, useGpu) },
+                    enabled = !isCreatingNotebook,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = StudioEmerald,
-                        contentColor = Color(0xFF042018),
-                        disabledContainerColor = StudioEmerald.copy(alpha = 0.35f)
+                        contentColor = Color(0xFF042018)
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(48.dp)
                 ) {
-                    if (isCategoryBusy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = Color(0xFF042018)
-                        )
+                    if (isCreatingNotebook) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF042018))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "در حال استارت و اتصال خودکار...",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                        )
+                        Text("در حال ایجاد نوت‌بوک روی کگل...", fontWeight = FontWeight.Bold)
                     } else {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Icon(Icons.Rounded.AddCircleOutline, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "استارت مستقیم ${selectedModel.name.substringBefore("(").trim()} روی کگل",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Text("ایجاد سرور (ساخت نوت‌بوک کگل)", fontWeight = FontWeight.Bold)
                     }
                 }
 
-                // دکمه ۲: توقف فوری سرور و آزادسازی سهمیه ۳۰ ساعته GPU
-                if (isCategoryConnected || isCategoryBusy) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(
+                if (!lastCreatedEditUrl.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
                         onClick = {
-                            onStopRemoteCategory(selectedCategory)
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lastCreatedEditUrl)))
+                            }
                         },
+                        border = BorderStroke(1.dp, StudioEmerald),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = StudioEmerald, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("باز کردن مجدد نوت‌بوک ساخته‌شده در کگل", color = StudioEmerald)
+                    }
+                }
+
+                if (!connectionMessage.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = connectionMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioAmber
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // کادر وارد کردن آدرس کپی‌شده از کگل و دکمه تأیید برای ساخت کارت سرور
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = pendingServerUrlInput,
+                        onValueChange = onPendingServerUrlChange,
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                text = "آدرس https://....trycloudflare.com را اینجا بچسبانید",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StudioTextSecondary.copy(alpha = 0.7f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = StudioSurfaceInput,
+                            unfocusedContainerColor = StudioSurfaceInput,
+                            focusedBorderColor = StudioBlue,
+                            unfocusedBorderColor = StudioBorder
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Button(
+                        onClick = { onConfirmRegisterServer(selectedModel, useGpu, pendingServerUrlInput) },
+                        enabled = !isVerifyingServerUrl && pendingServerUrlInput.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFDC2626),
+                            containerColor = StudioBlue,
                             contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp)
+                        modifier = Modifier.height(52.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.StopCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "توقف فوری سرور ${selectedCategory.title} (حفظ سهمیه GPU)",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                        )
+                        if (isVerifyingServerUrl) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                        } else {
+                            Text("تأیید", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                // نمایش لیست داینامیک سرورهای ثبت‌شده
+                if (dynamicServers.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "سرورهای ثبت‌شده شما (${dynamicServers.size}):",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = StudioTextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dynamicServers.forEach { srv ->
+                            val badgeColor = when (srv.category) {
+                                GeneratorCategory.TEXT -> StudioBlue
+                                GeneratorCategory.IMAGE -> StudioEmerald
+                                GeneratorCategory.VIDEO -> StudioPurple
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onSelectDynamicServer(srv) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = badgeColor.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.Dns, contentDescription = null, tint = badgeColor, modifier = Modifier.size(18.dp))
+                                        Column {
+                                            Text(
+                                                text = srv.getBadgeTitle(),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = StudioTextPrimary
+                                            )
+                                            Text(
+                                                text = srv.url,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = StudioTextSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { onRemoveDynamicServer(srv.id) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = "حذف سرور",
+                                            tint = StudioTextSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // دکمه‌های پشتیبان (کپی دستی کد یا باز کردن مرورگر در صورت نیاز)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                // دکمه کپی کد پشتیبان
+                OutlinedButton(
+                    onClick = {
+                        val codeToCopy = KaggleServerTemplate.buildPythonScript(selectedModel, useGpu)
+                        clipboardManager.setText(AnnotatedString(codeToCopy))
+                        Toast.makeText(context, "کد پایتون در کلیپ‌بورد کپی شد", Toast.LENGTH_SHORT).show()
+                    },
+                    border = BorderStroke(1.dp, StudioBorder),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            val codeToCopy = KaggleServerTemplate.buildPythonScript(
-                                selectedModel = selectedModel,
-                                driveFolderId = driveFolderIdInput
-                            )
-                            clipboardManager.setText(AnnotatedString(codeToCopy))
-                            Toast.makeText(
-                                context,
-                                "کد پایتون در کلیپ‌بورد کپی شد",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        border = BorderStroke(1.dp, StudioBlue.copy(alpha = 0.6f)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = null,
-                            tint = StudioBlue,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "کپی کد (پشتیبان)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = StudioBlue,
-                            maxLines = 1
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                val intent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://www.kaggle.com/code")
-                                )
-                                context.startActivity(intent)
-                            }.onFailure {
-                                Toast.makeText(
-                                    context,
-                                    "مرورگر برای باز کردن Kaggle یافت نشد",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        },
-                        border = BorderStroke(1.dp, StudioBorder),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.OpenInBrowser,
-                            contentDescription = null,
-                            tint = StudioTextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "پنل کگل",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = StudioTextSecondary,
-                            maxLines = 1
-                        )
-                    }
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = StudioTextSecondary, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("کپی دستی کد پایتون (پشتیبان)", style = MaterialTheme.typography.labelMedium, color = StudioTextSecondary)
                 }
             }
         }
@@ -815,7 +784,7 @@ private fun ModelSpecSelectionCard(
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -835,7 +804,6 @@ private fun ModelSpecSelectionCard(
                 )
             }
 
-            // تگ‌های چند میلیاردی و میزان حجم/VRAM
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -863,18 +831,6 @@ private fun ModelSpecSelectionCard(
                     )
                 }
             }
-
-            // کاربرد و نقاط قوت
-            Text(
-                text = "🎯 مناسب برای: ${model.bestFor}",
-                style = MaterialTheme.typography.bodySmall,
-                color = StudioTextPrimary
-            )
-            Text(
-                text = "✨ نقاط قوت: ${model.strengths}",
-                style = MaterialTheme.typography.bodySmall,
-                color = StudioTextSecondary
-            )
         }
     }
 }
