@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,6 +45,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -70,6 +72,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AiTone
+import com.example.data.AppDefaultSettings
+import com.example.data.CategorizedMemory
 import com.example.data.ChatMessage
 import com.example.data.ChatSession
 import com.example.data.ChatSettings
@@ -101,15 +105,21 @@ fun ChatScreen(
     onSelectChatSession: (String) -> Unit,
     onDeleteChatSession: (String) -> Unit,
     onRenameChatSession: (String, String) -> Unit,
-    globalAiMemory: String,
+    categorizedMemory: CategorizedMemory,
     isMemoryDialogOpen: Boolean,
     onOpenMemoryDialog: () -> Unit,
     onCloseMemoryDialog: () -> Unit,
-    onSaveGlobalMemory: (String) -> Unit,
+    onSaveCategorizedMemory: (CategorizedMemory) -> Unit,
     isChatSettingsOpen: Boolean,
     onOpenChatSettings: () -> Unit,
     onCloseChatSettings: () -> Unit,
     onSaveChatSettings: (ChatSettings) -> Unit,
+    appDefaultSettings: AppDefaultSettings,
+    isAppSettingsOpen: Boolean,
+    onOpenAppSettings: () -> Unit,
+    onCloseAppSettings: () -> Unit,
+    onSaveAppDefaultSettings: (AppDefaultSettings) -> Unit,
+    onClearAllChatSessions: () -> Unit,
     webSearchEnabled: Boolean,
     chatInput: String,
     messages: List<ChatMessage>,
@@ -131,6 +141,16 @@ fun ChatScreen(
         }
     }
 
+    // دیالوگ تنظیمات پیش‌فرض کلی برنامه
+    if (isAppSettingsOpen) {
+        AppSettingsDialog(
+            currentDefaults = appDefaultSettings,
+            onDismiss = onCloseAppSettings,
+            onSave = onSaveAppDefaultSettings,
+            onClearAllChats = onClearAllChatSessions
+        )
+    }
+
     // دیالوگ تنظیمات اختصاصی همین چت
     if (isChatSettingsOpen && activeSession != null) {
         PerChatSettingsDialog(
@@ -143,70 +163,12 @@ fun ChatScreen(
         )
     }
 
-    // دیالوگ ویرایش حافظه دائمی هوش مصنوعی
+    // دیالوگ ویرایش حافظه بخش‌بندی‌شده ۴گانه هوش مصنوعی
     if (isMemoryDialogOpen) {
-        var memoryDraft by remember(globalAiMemory) { mutableStateOf(globalAiMemory) }
-        AlertDialog(
-            onDismissRequest = onCloseMemoryDialog,
-            containerColor = StudioSurface,
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Rounded.Psychology, contentDescription = null, tint = StudioPurple)
-                    Text(
-                        text = "حافظه دائمی هوش مصنوعی",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = StudioTextPrimary
-                    )
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "مواردی که می‌خواهید هوش مصنوعی همیشه در تمام چت‌ها بداند (مثلاً تخصص شما، زبان پاسخ، سبک کدنویسی و...) را بنویسید:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = StudioTextSecondary
-                    )
-                    OutlinedTextField(
-                        value = memoryDraft,
-                        onValueChange = { memoryDraft = it },
-                        minLines = 4,
-                        maxLines = 8,
-                        placeholder = {
-                            Text(
-                                text = "مثال: من توسعه‌دهنده اندروید (Kotlin) و وب (PHP) هستم. پاسخ‌ها را کوتاه، دقیق و به زبان فارسی بنویس.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = StudioTextSecondary.copy(alpha = 0.65f)
-                            )
-                        },
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = StudioSurfaceInput,
-                            unfocusedContainerColor = StudioSurfaceInput,
-                            focusedBorderColor = StudioPurple,
-                            unfocusedBorderColor = StudioBorder
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { onSaveGlobalMemory(memoryDraft) },
-                    colors = ButtonDefaults.buttonColors(containerColor = StudioPurple, contentColor = Color.White),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("ذخیره حافظه", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onCloseMemoryDialog) {
-                    Text("انصراف", color = StudioTextSecondary)
-                }
-            }
+        CategorizedMemoryDialog(
+            currentMemory = categorizedMemory,
+            onDismiss = onCloseMemoryDialog,
+            onSave = onSaveCategorizedMemory
         )
     }
 
@@ -216,7 +178,7 @@ fun ChatScreen(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // ردیف اول: نوار مدیریت چت‌ها (چت جدید + تنظیمات چت + حافظه دائمی + لیست گفتگوها)
+        // ردیف اول: نوار مدیریت چت‌ها (چت جدید + تنظیمات چت + حافظه + تنظیمات برنامه + لیست گفتگوها)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -277,8 +239,8 @@ fun ChatScreen(
                 }
             }
 
-            // دکمه حافظه دائمی
-            val hasMemory = globalAiMemory.isNotBlank()
+            // دکمه حافظه دائمی بخش‌بندی‌شده
+            val hasMemory = categorizedMemory.isNotEmpty()
             Surface(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
@@ -302,6 +264,34 @@ fun ChatScreen(
                         text = if (hasMemory) "حافظه فعال" else "حافظه",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = if (hasMemory) StudioPurple else StudioTextSecondary
+                    )
+                }
+            }
+
+            // دکمه تنظیمات پیش‌فرض برنامه
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onOpenAppSettings() },
+                shape = RoundedCornerShape(12.dp),
+                color = StudioSurface,
+                border = BorderStroke(1.dp, StudioBorder)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = null,
+                        tint = StudioAmber,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "پیش‌فرض‌ها",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = StudioTextSecondary
                     )
                 }
             }
@@ -643,6 +633,277 @@ fun ChatScreen(
             }
         }
     }
+}
+
+@Composable
+fun CategorizedMemoryDialog(
+    currentMemory: CategorizedMemory,
+    onDismiss: () -> Unit,
+    onSave: (CategorizedMemory) -> Unit
+) {
+    var personalDraft by remember(currentMemory) { mutableStateOf(currentMemory.personalInfo) }
+    var skillsDraft by remember(currentMemory) { mutableStateOf(currentMemory.skillsAndTools) }
+    var rulesDraft by remember(currentMemory) { mutableStateOf(currentMemory.responseRules) }
+    var projectsDraft by remember(currentMemory) { mutableStateOf(currentMemory.activeProjects) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StudioSurface,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Psychology, contentDescription = null, tint = StudioPurple)
+                Text(
+                    text = "حافظه بخش‌بندی‌شده ۴گانه",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = StudioTextPrimary
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "می‌توانید اطلاعات را دستی ویرایش کنید یا در چت بنویسید: «اینو ذخیره کن: ...» تا هوشمند دسته‌بندی شود.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StudioTextSecondary
+                )
+
+                OutlinedTextField(
+                    value = personalDraft,
+                    onValueChange = { personalDraft = it },
+                    minLines = 2,
+                    maxLines = 4,
+                    label = { Text("۱. مشخصات فردی (نام، شغل، شهر...)", style = MaterialTheme.typography.labelSmall) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = StudioSurfaceInput,
+                        unfocusedContainerColor = StudioSurfaceInput,
+                        focusedBorderColor = StudioPurple,
+                        unfocusedBorderColor = StudioBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = skillsDraft,
+                    onValueChange = { skillsDraft = it },
+                    minLines = 2,
+                    maxLines = 4,
+                    label = { Text("۲. مهارت‌ها، زبان‌ها و ابزارها", style = MaterialTheme.typography.labelSmall) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = StudioSurfaceInput,
+                        unfocusedContainerColor = StudioSurfaceInput,
+                        focusedBorderColor = StudioPurple,
+                        unfocusedBorderColor = StudioBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = rulesDraft,
+                    onValueChange = { rulesDraft = it },
+                    minLines = 2,
+                    maxLines = 4,
+                    label = { Text("۳. قوانین پاسخ‌گویی، زبان و لحن", style = MaterialTheme.typography.labelSmall) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = StudioSurfaceInput,
+                        unfocusedContainerColor = StudioSurfaceInput,
+                        focusedBorderColor = StudioPurple,
+                        unfocusedBorderColor = StudioBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = projectsDraft,
+                    onValueChange = { projectsDraft = it },
+                    minLines = 2,
+                    maxLines = 4,
+                    label = { Text("۴. پروژه‌ها و کارهای جاری", style = MaterialTheme.typography.labelSmall) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = StudioSurfaceInput,
+                        unfocusedContainerColor = StudioSurfaceInput,
+                        focusedBorderColor = StudioPurple,
+                        unfocusedBorderColor = StudioBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        CategorizedMemory(
+                            personalInfo = personalDraft,
+                            skillsAndTools = skillsDraft,
+                            responseRules = rulesDraft,
+                            activeProjects = projectsDraft
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = StudioPurple, contentColor = Color.White),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("ذخیره حافظه", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("انصراف", color = StudioTextSecondary)
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AppSettingsDialog(
+    currentDefaults: AppDefaultSettings,
+    onDismiss: () -> Unit,
+    onSave: (AppDefaultSettings) -> Unit,
+    onClearAllChats: () -> Unit
+) {
+    var defaultTone by remember(currentDefaults) { mutableStateOf(currentDefaults.defaultTone) }
+    var defaultContextCount by remember(currentDefaults) { mutableStateOf(currentDefaults.defaultContextCount.toFloat()) }
+    var defaultWebSearch by remember(currentDefaults) { mutableStateOf(currentDefaults.defaultWebSearch) }
+    var defaultDisableThinking by remember(currentDefaults) { mutableStateOf(currentDefaults.defaultDisableThinking) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StudioSurface,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Settings, contentDescription = null, tint = StudioAmber)
+                Text(
+                    text = "تنظیمات پیش‌فرض برنامه",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = StudioTextPrimary
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "این تنظیمات به صورت خودکار روی هر «چت جدید» اعمال می‌شوند:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StudioTextSecondary
+                )
+
+                Text("لحن پیش‌فرض چت‌های جدید:", style = MaterialTheme.typography.labelMedium, color = StudioTextPrimary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AiTone.entries.forEach { tone ->
+                        val isSel = defaultTone == tone
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { defaultTone = tone },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isSel) StudioEmerald.copy(alpha = 0.22f) else StudioSurfaceInput,
+                            border = BorderStroke(1.dp, if (isSel) StudioEmerald else StudioBorder)
+                        ) {
+                            Text(
+                                text = tone.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSel) StudioEmerald else StudioTextSecondary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                Column {
+                    Text(
+                        text = "تعداد پیام‌های کانتکس پیش‌فرض: ${defaultContextCount.toInt()} پیام",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = StudioTextPrimary
+                    )
+                    Slider(
+                        value = defaultContextCount,
+                        onValueChange = { defaultContextCount = it },
+                        valueRange = 0f..20f,
+                        steps = 19
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("جستجوی وب زنده به صورت پیش‌فرض", style = MaterialTheme.typography.bodySmall, color = StudioTextPrimary)
+                    Switch(checked = defaultWebSearch, onCheckedChange = { defaultWebSearch = it })
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("حالت پاسخ سریع (لغو تفکر داخلی)", style = MaterialTheme.typography.bodySmall, color = StudioTextPrimary)
+                    Switch(checked = defaultDisableThinking, onCheckedChange = { defaultDisableThinking = it })
+                }
+
+                OutlinedButton(
+                    onClick = onClearAllChats,
+                    border = BorderStroke(1.dp, Color(0xFFEF4444)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "🗑 پاک کردن تمام تاریخچه گفتگوها",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFEF4444)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        AppDefaultSettings(
+                            defaultTone = defaultTone,
+                            defaultContextCount = defaultContextCount.toInt(),
+                            defaultWebSearch = defaultWebSearch,
+                            defaultDisableThinking = defaultDisableThinking
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = StudioAmber, contentColor = Color.Black),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("ذخیره تنظیمات", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("بستن", color = StudioTextSecondary)
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
