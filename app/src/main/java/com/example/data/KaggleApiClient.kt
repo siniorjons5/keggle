@@ -131,6 +131,32 @@ class KaggleApiClient {
         }
     }
 
+    suspend fun extractAndOrganizeMemory(
+        baseUrl: String,
+        rawText: String
+    ): Result<Pair<String, String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("text", rawText)
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/extract-memory")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("خطای تحلیل حافظه (${resp.code}):$body")
+                }
+                val json = JSONObject(body)
+                val category = json.optString("category", "rules").trim().lowercase()
+                val editedFact = json.optString("edited_fact", rawText.trim()).trim()
+                Pair(category, editedFact)
+            }
+        }
+    }
+
     suspend fun translatePrompt(
         baseUrl: String,
         prompt: String,
