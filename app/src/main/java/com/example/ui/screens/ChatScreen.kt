@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
@@ -63,6 +64,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -165,7 +167,6 @@ fun ChatScreen(
         }
     }
 
-    // دیالوگ مدیریت و آمار Google Gemini API
     if (isGeminiDialogOpen) {
         GeminiSettingsDialog(
             currentSettings = geminiSettings,
@@ -180,7 +181,6 @@ fun ChatScreen(
         )
     }
 
-    // دیالوگ تنظیمات پیش‌فرض کلی برنامه
     if (isAppSettingsOpen) {
         AppSettingsDialog(
             currentDefaults = appDefaultSettings,
@@ -190,7 +190,6 @@ fun ChatScreen(
         )
     }
 
-    // دیالوگ تنظیمات اختصاصی همین چت
     if (isChatSettingsOpen && activeSession != null) {
         PerChatSettingsDialog(
             currentTitle = activeSession.title,
@@ -202,7 +201,6 @@ fun ChatScreen(
         )
     }
 
-    // دیالوگ ویرایش حافظه بخش‌بندی‌شده ۴گانه هوش مصنوعی
     if (isMemoryDialogOpen) {
         CategorizedMemoryDialog(
             currentMemory = categorizedMemory,
@@ -217,7 +215,7 @@ fun ChatScreen(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // ردیف اول: نوار مدیریت چت‌ها (چت جدید + تنظیمات چت + حافظه + تنظیمات برنامه + لیست گفتگوها)
+        // ردیف اول: نوار مدیریت چت‌ها
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -380,7 +378,7 @@ fun ChatScreen(
             }
         }
 
-        // ردیف دوم: نوار انتخاب سریع موتورهای چت (✨ Gemini API + سرورهای متنی Kaggle)
+        // ردیف دوم: نوار انتخاب سریع موتورهای چت
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -389,6 +387,11 @@ fun ChatScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val isGeminiSelected = selectedTextServerId == GEMINI_DIRECT_SERVER_ID
+            val allKeys = geminiSettings.resolvedKeys()
+            val keyBadge = if (allKeys.size > 1) {
+                " • کلید ${geminiSettings.activeKeyIndex.coerceIn(0, allKeys.lastIndex) + 1}/${allKeys.size}"
+            } else ""
+
             Surface(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
@@ -412,8 +415,8 @@ fun ChatScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (geminiSettings.apiKey.isNotBlank()) {
-                            "✨ Gemini (${geminiSettings.modelName})"
+                        text = if (allKeys.isNotEmpty()) {
+                            "✨ Gemini (${geminiSettings.modelName}$keyBadge)"
                         } else {
                             "✨ Gemini API"
                         },
@@ -734,8 +737,18 @@ fun GeminiSettingsDialog(
     onResetUsage: () -> Unit
 ) {
     var enabledDraft by remember(currentSettings) { mutableStateOf(currentSettings.enabled) }
-    var apiKeyDraft by remember(currentSettings) { mutableStateOf(currentSettings.apiKey) }
-    var isApiKeyVisible by remember { mutableStateOf(false) }
+    val keysListDraft = remember(currentSettings) {
+        mutableStateListOf<String>().apply { addAll(currentSettings.resolvedKeys()) }
+    }
+    var activeIdxDraft by remember(currentSettings) {
+        mutableStateOf(
+            if (currentSettings.resolvedKeys().isEmpty()) 0
+            else currentSettings.activeKeyIndex.coerceIn(0, currentSettings.resolvedKeys().lastIndex)
+        )
+    }
+    var newKeyInput by remember { mutableStateOf("") }
+    var isNewKeyVisible by remember { mutableStateOf(false) }
+
     var modelNameDraft by remember(currentSettings) { mutableStateOf(currentSettings.modelName) }
     var rpmDraft by remember(currentSettings) { mutableStateOf(currentSettings.maxRequestsPerMinute.toString()) }
 
@@ -748,10 +761,23 @@ fun GeminiSettingsDialog(
     var weekLimitDraft by remember(currentSettings) { mutableStateOf(currentSettings.weeklyTokenLimit.toString()) }
     var weekAlertDraft by remember(currentSettings) { mutableStateOf(currentSettings.weeklyAlertPercent.toString()) }
 
+    fun maskKey(k: String): String {
+        return if (k.length <= 10) "••••••" else "${k.take(6)}••••••${k.takeLast(4)}"
+    }
+
     fun buildCurrentDraft(): GeminiSettings {
+        val pending = newKeyInput.trim()
+        val combined = if (pending.isNotBlank() && !keysListDraft.contains(pending)) {
+            keysListDraft.toList() + pending
+        } else {
+            keysListDraft.toList()
+        }
+        val safeIdx = if (combined.isEmpty()) 0 else activeIdxDraft.coerceIn(0, combined.lastIndex)
         return GeminiSettings(
             enabled = enabledDraft,
-            apiKey = apiKeyDraft.trim(),
+            apiKey = combined.getOrElse(safeIdx) { "" },
+            apiKeys = combined,
+            activeKeyIndex = safeIdx,
             modelName = modelNameDraft.trim().ifBlank { "gemini-3.5-flash-lite" },
             fetchedModels = currentSettings.fetchedModels,
             maxRequestsPerMinute = rpmDraft.toIntOrNull()?.coerceIn(1, 120) ?: currentSettings.maxRequestsPerMinute,
@@ -787,7 +813,6 @@ fun GeminiSettingsDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // سوییچ فعال‌سازی
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = StudioSurfaceInput,
@@ -807,7 +832,7 @@ fun GeminiSettingsDialog(
                                 color = StudioTextPrimary
                             )
                             Text(
-                                text = "چت و جستجوی زنده بدون نیاز به سرور کگل",
+                                text = "چرخش خودکار بین کلیدها هنگام اتمام سهمیه",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = StudioTextSecondary
                             )
@@ -820,32 +845,137 @@ fun GeminiSettingsDialog(
                     }
                 }
 
-                // کلید API گوگل
-                OutlinedTextField(
-                    value = apiKeyDraft,
-                    onValueChange = { apiKeyDraft = it },
-                    singleLine = true,
-                    label = { Text("کلید Google AI Studio API Key", style = MaterialTheme.typography.labelSmall) },
-                    placeholder = { Text("AIzaSy...", style = MaterialTheme.typography.bodySmall) },
-                    visualTransformation = if (isApiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { isApiKeyVisible = !isApiKeyVisible }) {
-                            Icon(
-                                imageVector = if (isApiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = "نمایش کلید",
-                                tint = StudioTextSecondary
-                            )
-                        }
-                    },
-                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                        color = StudioTextPrimary,
-                        fontFamily = JetBrainsMonoFontFamily
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                // بخش مدیریت چند کلید API (افزودن / انتخاب / تست / حذف)
+                Text(
+                    text = "🔑 لیست کلیدهای API پشتیبان (${keysListDraft.size} کلید):",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = StudioEmerald
                 )
 
-                // انتخاب یا دریافت لیست مدل‌های روز گوگل
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newKeyInput,
+                        onValueChange = { newKeyInput = it },
+                        singleLine = true,
+                        label = { Text("افزودن کلید جدید (AIzaSy...)", style = MaterialTheme.typography.labelSmall) },
+                        visualTransformation = if (isNewKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { isNewKeyVisible = !isNewKeyVisible }) {
+                                Icon(
+                                    imageVector = if (isNewKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = "نمایش کلید",
+                                    tint = StudioTextSecondary
+                                )
+                            }
+                        },
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            color = StudioTextPrimary,
+                            fontFamily = JetBrainsMonoFontFamily
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Button(
+                        onClick = {
+                            val clean = newKeyInput.trim()
+                            if (clean.isNotBlank() && !keysListDraft.contains(clean)) {
+                                keysListDraft.add(clean)
+                                newKeyInput = ""
+                            }
+                        },
+                        enabled = newKeyInput.trim().isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = StudioEmerald, contentColor = Color.Black),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "افزودن کلید", modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                if (keysListDraft.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        keysListDraft.forEachIndexed { idx, keyItem ->
+                            val isActiveKey = idx == activeIdxDraft.coerceIn(0, keysListDraft.lastIndex)
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { activeIdxDraft = idx },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isActiveKey) StudioEmerald.copy(alpha = 0.16f) else StudioSurfaceInput,
+                                border = BorderStroke(
+                                    width = if (isActiveKey) 1.5.dp else 1.dp,
+                                    color = if (isActiveKey) StudioEmerald else StudioBorder
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isActiveKey) Icons.Rounded.CheckCircle else Icons.Rounded.Key,
+                                            contentDescription = null,
+                                            tint = if (isActiveKey) StudioEmerald else StudioTextSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Column {
+                                            Text(
+                                                text = "کلید #${idx + 1}" + if (isActiveKey) " (فعال)" else "",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isActiveKey) StudioEmerald else StudioTextPrimary
+                                            )
+                                            Text(
+                                                text = maskKey(keyItem),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                                color = StudioTextSecondary
+                                            )
+                                        }
+                                    }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(
+                                            onClick = { onTestConnection(keyItem, modelNameDraft) },
+                                            enabled = !isTestingConnection,
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text("تست", style = MaterialTheme.typography.labelSmall, color = StudioBlue)
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                keysListDraft.removeAt(idx)
+                                                if (activeIdxDraft >= keysListDraft.size) {
+                                                    activeIdxDraft = (keysListDraft.size - 1).coerceAtLeast(0)
+                                                }
+                                            },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "حذف کلید",
+                                                tint = Color(0xFFEF4444),
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = modelNameDraft,
                     onValueChange = { modelNameDraft = it },
@@ -859,9 +989,13 @@ fun GeminiSettingsDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                val keyForFetch = newKeyInput.trim().ifBlank {
+                    keysListDraft.getOrElse(activeIdxDraft.coerceIn(0, (keysListDraft.size - 1).coerceAtLeast(0))) { "" }
+                }
+
                 OutlinedButton(
-                    onClick = { onFetchModels(apiKeyDraft) },
-                    enabled = !isFetchingModels && apiKeyDraft.isNotBlank(),
+                    onClick = { onFetchModels(keyForFetch) },
+                    enabled = !isFetchingModels && keyForFetch.isNotBlank(),
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, StudioBlue.copy(alpha = 0.6f)),
                     modifier = Modifier.fillMaxWidth()
@@ -904,38 +1038,17 @@ fun GeminiSettingsDialog(
                     }
                 }
 
-                // دکمه‌های تست اتصال و ذخیره
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Button(
+                    onClick = { onSave(buildCurrentDraft()) },
+                    colors = ButtonDefaults.buttonColors(containerColor = StudioBlue, contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedButton(
-                        onClick = { onTestConnection(apiKeyDraft, modelNameDraft) },
-                        enabled = !isTestingConnection && apiKeyDraft.isNotBlank(),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, StudioEmerald),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = if (isTestingConnection) "در حال تست..." else "✨ تست اتصال",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = StudioEmerald
-                        )
-                    }
-
-                    Button(
-                        onClick = { onSave(buildCurrentDraft()) },
-                        colors = ButtonDefaults.buttonColors(containerColor = StudioBlue, contentColor = Color.White),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("💾 ذخیره تنظیمات", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
-                    }
+                    Text("💾 ذخیره کلیدها و تنظیمات", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
                 }
 
                 HorizontalDivider(color = StudioBorder)
 
-                // بخش محدودیت سرعت (Rate Limiter)
                 Text(
                     text = "⚡ کنترل سرعت (Rate Limiter)",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -954,7 +1067,6 @@ fun GeminiSettingsDialog(
 
                 HorizontalDivider(color = StudioBorder)
 
-                // داشبورد مصرف توکن و سقف‌ها (usageMetadata.totalTokenCount)
                 Text(
                     text = "📊 داشبورد مصرف توکن (usageMetadata)",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
