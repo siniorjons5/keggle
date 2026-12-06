@@ -50,8 +50,16 @@ data class ChatSettings(
     val contextMessagesCount: Int = 8,
     val useGlobalMemory: Boolean = true,
     val temperature: Float = 0.7f,
+    val topP: Float = 0.9f,
     val maxTokens: Int = 750,
     val disableThinking: Boolean = false
+)
+
+data class AppDefaultSettings(
+    val defaultTone: AiTone = AiTone.DEFAULT,
+    val defaultContextCount: Int = 8,
+    val defaultWebSearch: Boolean = true,
+    val defaultDisableThinking: Boolean = false
 )
 
 data class ChatSession(
@@ -167,6 +175,9 @@ data class StudioUiState(
     val globalAiMemory: String = "",
     val isMemoryDialogOpen: Boolean = false,
     val isChatSettingsOpen: Boolean = false,
+
+    val appDefaultSettings: AppDefaultSettings = AppDefaultSettings(),
+    val isAppSettingsOpen: Boolean = false,
 
     val webSearchEnabled: Boolean = true,
     val chatInput: String = "",
