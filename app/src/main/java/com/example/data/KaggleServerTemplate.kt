@@ -368,13 +368,18 @@ llm = Llama(
 )
 print("✅ سرور متنی آماده است!")
 
-def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, disable_thinking: bool = False) -> str:
+def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, disable_thinking: bool = False, history: list = None) -> str:
     final_user = ("/no_think\n" + user_prompt) if disable_thinking else user_prompt
+    msgs = [{"role": "system", "content": system_prompt}]
+    if history:
+        for h in history[-8:]:
+            role = "user" if h.get("isUser") else "assistant"
+            txt = str(h.get("text", "")).strip()
+            if txt:
+                msgs.append({"role": role, "content": txt})
+    msgs.append({"role": "user", "content": final_user})
     res = llm.create_chat_completion(
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": final_user}
-        ],
+        messages=msgs,
         max_tokens=max_tokens,
         temperature=0.7,
         top_p=0.9
