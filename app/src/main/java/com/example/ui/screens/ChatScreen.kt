@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -36,14 +37,19 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -67,6 +73,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,6 +87,9 @@ import com.example.data.ChatMessage
 import com.example.data.ChatSession
 import com.example.data.ChatSettings
 import com.example.data.DynamicServer
+import com.example.data.GEMINI_DIRECT_SERVER_ID
+import com.example.data.GeminiSettings
+import com.example.data.GeminiUsageStats
 import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioErrorBanner
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -99,6 +111,18 @@ fun ChatScreen(
     availableTextServers: List<DynamicServer>,
     selectedTextServerId: String?,
     onSelectTextServer: (DynamicServer) -> Unit,
+    geminiSettings: GeminiSettings,
+    geminiUsageStats: GeminiUsageStats,
+    isGeminiDialogOpen: Boolean,
+    isFetchingGeminiModels: Boolean,
+    isTestingGeminiConnection: Boolean,
+    onSelectGeminiEngine: () -> Unit,
+    onOpenGeminiSettings: () -> Unit,
+    onCloseGeminiSettings: () -> Unit,
+    onSaveGeminiSettings: (GeminiSettings) -> Unit,
+    onFetchGeminiModels: (String) -> Unit,
+    onTestGeminiConnection: (String, String) -> Unit,
+    onResetGeminiUsage: () -> Unit,
     chatSessions: List<ChatSession>,
     activeChatSessionId: String?,
     onCreateNewChat: () -> Unit,
@@ -139,6 +163,21 @@ fun ChatScreen(
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.size - 1)
         }
+    }
+
+    // دیالوگ مدیریت و آمار Google Gemini API
+    if (isGeminiDialogOpen) {
+        GeminiSettingsDialog(
+            currentSettings = geminiSettings,
+            usageStats = geminiUsageStats,
+            isFetchingModels = isFetchingGeminiModels,
+            isTestingConnection = isTestingGeminiConnection,
+            onDismiss = onCloseGeminiSettings,
+            onSave = onSaveGeminiSettings,
+            onFetchModels = onFetchGeminiModels,
+            onTestConnection = onTestGeminiConnection,
+            onResetUsage = onResetGeminiUsage
+        )
     }
 
     // دیالوگ تنظیمات پیش‌فرض کلی برنامه
@@ -186,7 +225,6 @@ fun ChatScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // دکمه چت جدید
             Surface(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
@@ -209,7 +247,6 @@ fun ChatScreen(
                 }
             }
 
-            // دکمه تنظیمات اختصاصی این چت
             val hasCustomSettings = activeSession?.settings?.customSystemPrompt?.isNotBlank() == true ||
                 activeSession?.settings?.tone != AiTone.DEFAULT
             Surface(
@@ -239,7 +276,6 @@ fun ChatScreen(
                 }
             }
 
-            // دکمه حافظه دائمی بخش‌بندی‌شده
             val hasMemory = categorizedMemory.isNotEmpty()
             Surface(
                 modifier = Modifier
@@ -268,7 +304,6 @@ fun ChatScreen(
                 }
             }
 
-            // دکمه تنظیمات پیش‌فرض برنامه
             Surface(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
@@ -296,7 +331,6 @@ fun ChatScreen(
                 }
             }
 
-            // تب‌های گفتگوهای ذخیره‌شده
             chatSessions.forEach { session ->
                 val isCurrent = session.id == activeChatSessionId
                 Surface(
@@ -346,47 +380,98 @@ fun ChatScreen(
             }
         }
 
-        // ردیف دوم: نوار انتخاب سریع سرورهای متنی فعال بالای صفحه چت
-        if (availableTextServers.isNotEmpty()) {
-            Row(
+        // ردیف دوم: نوار انتخاب سریع موتورهای چت (✨ Gemini API + سرورهای متنی Kaggle)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val isGeminiSelected = selectedTextServerId == GEMINI_DIRECT_SERVER_ID
+            Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onSelectGeminiEngine() },
+                shape = RoundedCornerShape(12.dp),
+                color = if (isGeminiSelected) StudioBlue.copy(alpha = 0.24f) else StudioSurface,
+                border = BorderStroke(
+                    width = if (isGeminiSelected) 1.5.dp else 1.dp,
+                    color = if (isGeminiSelected) StudioBlue else StudioBorder
+                )
             ) {
-                availableTextServers.forEach { srv ->
-                    val isSelected = srv.id == selectedTextServerId ||
-                        (selectedTextServerId == null && srv == availableTextServers.last())
-                    Surface(
+                Row(
+                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isGeminiSelected) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = if (isGeminiSelected) StudioBlue else StudioAmber,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (geminiSettings.apiKey.isNotBlank()) {
+                            "✨ Gemini (${geminiSettings.modelName})"
+                        } else {
+                            "✨ Gemini API"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isGeminiSelected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (isGeminiSelected) StudioTextPrimary else StudioTextSecondary
+                    )
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectTextServer(srv) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) StudioEmerald.copy(alpha = 0.20f) else StudioSurface,
-                        border = BorderStroke(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) StudioEmerald else StudioBorder
-                        )
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(StudioSurfaceElevated)
+                            .clickable { onOpenGeminiSettings() },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Dns,
-                                contentDescription = null,
-                                tint = if (isSelected) StudioEmerald else StudioTextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = srv.getBadgeTitle(),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (isSelected) StudioTextPrimary else StudioTextSecondary
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "تنظیمات Gemini API",
+                            tint = StudioTextPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+
+            availableTextServers.forEach { srv ->
+                val isSelected = srv.id == selectedTextServerId ||
+                    (selectedTextServerId == null && srv == availableTextServers.last())
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectTextServer(srv) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) StudioEmerald.copy(alpha = 0.20f) else StudioSurface,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) StudioEmerald else StudioBorder
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Dns,
+                            contentDescription = null,
+                            tint = if (isSelected) StudioEmerald else StudioTextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = srv.getBadgeTitle(),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (isSelected) StudioTextPrimary else StudioTextSecondary
+                        )
                     }
                 }
             }
@@ -630,6 +715,387 @@ fun ChatScreen(
                         modifier = Modifier.size(20.dp)
                     )
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GeminiSettingsDialog(
+    currentSettings: GeminiSettings,
+    usageStats: GeminiUsageStats,
+    isFetchingModels: Boolean,
+    isTestingConnection: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (GeminiSettings) -> Unit,
+    onFetchModels: (String) -> Unit,
+    onTestConnection: (String, String) -> Unit,
+    onResetUsage: () -> Unit
+) {
+    var enabledDraft by remember(currentSettings) { mutableStateOf(currentSettings.enabled) }
+    var apiKeyDraft by remember(currentSettings) { mutableStateOf(currentSettings.apiKey) }
+    var isApiKeyVisible by remember { mutableStateOf(false) }
+    var modelNameDraft by remember(currentSettings) { mutableStateOf(currentSettings.modelName) }
+    var rpmDraft by remember(currentSettings) { mutableStateOf(currentSettings.maxRequestsPerMinute.toString()) }
+
+    var minLimitDraft by remember(currentSettings) { mutableStateOf(currentSettings.minuteTokenLimit.toString()) }
+    var minAlertDraft by remember(currentSettings) { mutableStateOf(currentSettings.minuteAlertPercent.toString()) }
+
+    var dayLimitDraft by remember(currentSettings) { mutableStateOf(currentSettings.dailyTokenLimit.toString()) }
+    var dayAlertDraft by remember(currentSettings) { mutableStateOf(currentSettings.dailyAlertPercent.toString()) }
+
+    var weekLimitDraft by remember(currentSettings) { mutableStateOf(currentSettings.weeklyTokenLimit.toString()) }
+    var weekAlertDraft by remember(currentSettings) { mutableStateOf(currentSettings.weeklyAlertPercent.toString()) }
+
+    fun buildCurrentDraft(): GeminiSettings {
+        return GeminiSettings(
+            enabled = enabledDraft,
+            apiKey = apiKeyDraft.trim(),
+            modelName = modelNameDraft.trim().ifBlank { "gemini-2.5-flash" },
+            fetchedModels = currentSettings.fetchedModels,
+            maxRequestsPerMinute = rpmDraft.toIntOrNull()?.coerceIn(1, 120) ?: currentSettings.maxRequestsPerMinute,
+            minuteTokenLimit = minLimitDraft.toIntOrNull()?.coerceAtLeast(100) ?: currentSettings.minuteTokenLimit,
+            minuteAlertPercent = minAlertDraft.toIntOrNull()?.coerceIn(10, 100) ?: currentSettings.minuteAlertPercent,
+            dailyTokenLimit = dayLimitDraft.toIntOrNull()?.coerceAtLeast(500) ?: currentSettings.dailyTokenLimit,
+            dailyAlertPercent = dayAlertDraft.toIntOrNull()?.coerceIn(10, 100) ?: currentSettings.dailyAlertPercent,
+            weeklyTokenLimit = weekLimitDraft.toIntOrNull()?.coerceAtLeast(1000) ?: currentSettings.weeklyTokenLimit,
+            weeklyAlertPercent = weekAlertDraft.toIntOrNull()?.coerceIn(10, 100) ?: currentSettings.weeklyAlertPercent
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StudioSurface,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = StudioBlue)
+                Text(
+                    text = "مدیریت مستقیم Google Gemini API",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = StudioTextPrimary
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // سوییچ فعال‌سازی
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = StudioSurfaceInput,
+                    border = BorderStroke(1.dp, StudioBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "اتصال مستقیم به سرورهای گوگل",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                color = StudioTextPrimary
+                            )
+                            Text(
+                                text = "چت و جستجوی زنده بدون نیاز به سرور کگل",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StudioTextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = enabledDraft,
+                            onCheckedChange = { enabledDraft = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = StudioBlue)
+                        )
+                    }
+                }
+
+                // کلید API گوگل
+                OutlinedTextField(
+                    value = apiKeyDraft,
+                    onValueChange = { apiKeyDraft = it },
+                    singleLine = true,
+                    label = { Text("کلید Google AI Studio API Key", style = MaterialTheme.typography.labelSmall) },
+                    placeholder = { Text("AIzaSy...", style = MaterialTheme.typography.bodySmall) },
+                    visualTransformation = if (isApiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { isApiKeyVisible = !isApiKeyVisible }) {
+                            Icon(
+                                imageVector = if (isApiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = "نمایش کلید",
+                                tint = StudioTextSecondary
+                            )
+                        }
+                    },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        color = StudioTextPrimary,
+                        fontFamily = JetBrainsMonoFontFamily
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // انتخاب یا دریافت لیست مدل‌های روز گوگل
+                OutlinedTextField(
+                    value = modelNameDraft,
+                    onValueChange = { modelNameDraft = it },
+                    singleLine = true,
+                    label = { Text("نام مدل (مثلاً gemini-2.5-flash)", style = MaterialTheme.typography.labelSmall) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        color = StudioTextPrimary,
+                        fontFamily = JetBrainsMonoFontFamily
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedButton(
+                    onClick = { onFetchModels(apiKeyDraft) },
+                    enabled = !isFetchingModels && apiKeyDraft.isNotBlank(),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, StudioBlue.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (isFetchingModels) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = StudioBlue)
+                    } else {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = StudioBlue, modifier = Modifier.size(16.dp))
+                    }
+                    Text(
+                        text = if (isFetchingModels) " در حال دریافت لیست مدل‌ها..." else " 🔄 دریافت لیست مدل‌های روز از گوگل",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = StudioBlue
+                    )
+                }
+
+                if (currentSettings.fetchedModels.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        currentSettings.fetchedModels.take(12).forEach { mName ->
+                            val isSel = modelNameDraft.trim() == mName
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { modelNameDraft = mName },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSel) StudioBlue.copy(alpha = 0.24f) else StudioSurfaceInput,
+                                border = BorderStroke(1.dp, if (isSel) StudioBlue else StudioBorder)
+                            ) {
+                                Text(
+                                    text = mName,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                    color = if (isSel) StudioBlue else StudioTextSecondary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // دکمه‌های تست اتصال و ذخیره
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onTestConnection(apiKeyDraft, modelNameDraft) },
+                        enabled = !isTestingConnection && apiKeyDraft.isNotBlank(),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, StudioEmerald),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = if (isTestingConnection) "در حال تست..." else "✨ تست اتصال",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = StudioEmerald
+                        )
+                    }
+
+                    Button(
+                        onClick = { onSave(buildCurrentDraft()) },
+                        colors = ButtonDefaults.buttonColors(containerColor = StudioBlue, contentColor = Color.White),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("💾 ذخیره تنظیمات", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                    }
+                }
+
+                HorizontalDivider(color = StudioBorder)
+
+                // بخش محدودیت سرعت (Rate Limiter)
+                Text(
+                    text = "⚡ کنترل سرعت (Rate Limiter)",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = StudioAmber
+                )
+                OutlinedTextField(
+                    value = rpmDraft,
+                    onValueChange = { rpmDraft = it.filter { c -> c.isDigit() } },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text("حداکثر درخواست مجاز در دقیقه (RPM)", style = MaterialTheme.typography.labelSmall) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                HorizontalDivider(color = StudioBorder)
+
+                // داشبورد مصرف توکن و سقف‌ها (usageMetadata.totalTokenCount)
+                Text(
+                    text = "📊 داشبورد مصرف توکن (usageMetadata)",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = StudioPurple
+                )
+
+                UsageWindowCard(
+                    title = "مصرف دقیقه فعلی (${usageStats.minuteRequests} درخواست)",
+                    usedTokens = usageStats.minuteTokens,
+                    limitValue = minLimitDraft,
+                    onLimitChange = { minLimitDraft = it },
+                    alertPercentValue = minAlertDraft,
+                    onAlertPercentChange = { minAlertDraft = it }
+                )
+
+                UsageWindowCard(
+                    title = "مصرف امروز (${usageStats.dailyRequests} درخواست)",
+                    usedTokens = usageStats.dailyTokens,
+                    limitValue = dayLimitDraft,
+                    onLimitChange = { dayLimitDraft = it },
+                    alertPercentValue = dayAlertDraft,
+                    onAlertPercentChange = { dayAlertDraft = it }
+                )
+
+                UsageWindowCard(
+                    title = "مصرف این هفته (${usageStats.weeklyRequests} درخواست)",
+                    usedTokens = usageStats.weeklyTokens,
+                    limitValue = weekLimitDraft,
+                    onLimitChange = { weekLimitDraft = it },
+                    alertPercentValue = weekAlertDraft,
+                    onAlertPercentChange = { weekAlertDraft = it }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onSave(buildCurrentDraft()) },
+                        colors = ButtonDefaults.buttonColors(containerColor = StudioEmerald, contentColor = Color.Black),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("ذخیره سقف‌ها", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                    }
+                    OutlinedButton(
+                        onClick = onResetUsage,
+                        border = BorderStroke(1.dp, StudioAmber),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("ریست آمار مصرف", style = MaterialTheme.typography.labelMedium, color = StudioAmber)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("بستن", color = StudioTextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun UsageWindowCard(
+    title: String,
+    usedTokens: Int,
+    limitValue: String,
+    onLimitChange: (String) -> Unit,
+    alertPercentValue: String,
+    onAlertPercentChange: (String) -> Unit
+) {
+    val limitInt = limitValue.toIntOrNull()?.coerceAtLeast(1) ?: 1
+    val ratio = (usedTokens.toFloat() / limitInt.toFloat()).coerceIn(0f, 1f)
+    val percent = ((usedTokens.toFloat() / limitInt.toFloat()) * 100f).toInt()
+    val alertThreshold = alertPercentValue.toIntOrNull() ?: 90
+    val barColor = when {
+        percent >= 100 -> Color(0xFFEF4444)
+        percent >= alertThreshold -> StudioAmber
+        else -> StudioEmerald
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = StudioSurfaceInput,
+        border = BorderStroke(1.dp, StudioBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = title, style = MaterialTheme.typography.labelSmall, color = StudioTextPrimary)
+                Text(
+                    text = "$usedTokens / $limitInt ($percent%)",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = barColor
+                )
+            }
+            LinearProgressIndicator(
+                progress = { ratio },
+                color = barColor,
+                trackColor = StudioBg,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = limitValue,
+                    onValueChange = { onLimitChange(it.filter { c -> c.isDigit() }) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text("سقف توکن مجاز", style = MaterialTheme.typography.labelSmall) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1.3f)
+                )
+                OutlinedTextField(
+                    value = alertPercentValue,
+                    onValueChange = { onAlertPercentChange(it.filter { c -> c.isDigit() }) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text("آلارم (%)", style = MaterialTheme.typography.labelSmall) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(0.7f)
+                )
             }
         }
     }
