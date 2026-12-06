@@ -9,6 +9,7 @@ import com.example.data.ActiveJobState
 import com.example.data.AiModelSpec
 import com.example.data.ChatMessage
 import com.example.data.ConnectionStatus
+import com.example.data.DynamicServer
 import com.example.data.GeneratorCategory
 import com.example.data.HealthInfo
 import com.example.data.ImageSubTab
@@ -50,16 +51,19 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private var imagePollJob: Job? = null
     private var videoPollJob: Job? = null
 
-    // مدیریت نشست‌های فعال ریموت برای هر دسته (TEXT, IMAGE, VIDEO)
-    private val remoteSessionJobs = mutableMapOf<GeneratorCategory, Job>()
-    private val activeRemoteSessionIds = mutableMapOf<GeneratorCategory, String>()
-
     init {
         viewModelScope.launch {
             val saved = preferences.serverUrlsFlow.first()
             val savedWebSearch = preferences.webSearchFlow.first()
+            val savedDynamicServers = preferences.dynamicServersFlow.first()
+            val (selTextId, selImageId, selVideoId) = preferences.selectedServerIdsFlow.first()
+
             _uiState.update {
                 it.copy(
+                    dynamicServers = savedDynamicServers,
+                    selectedTextServerId = selTextId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.TEXT }?.id,
+                    selectedImageServerId = selImageId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.IMAGE }?.id,
+                    selectedVideoServerId = selVideoId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.VIDEO }?.id,
                     textServerUrlInput = saved.textUrl,
                     imageServerUrlInput = saved.imageUrl,
                     videoServerUrlInput = saved.videoUrl,
@@ -69,7 +73,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     webSearchEnabled = savedWebSearch
                 )
             }
-            if (saved.textUrl.isNotBlank() || saved.imageUrl.isNotBlank() || saved.videoUrl.isNotBlank()) {
+            syncDynamicServersToCategoryUrls()
+            if (savedDynamicServers.isNotEmpty() || saved.textUrl.isNotBlank() || saved.imageUrl.isNotBlank() || saved.videoUrl.isNotBlank()) {
                 testAndConnect(silent = true)
             }
         }
@@ -81,178 +86,205 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _snackbarEvents.tryEmit(message)
     }
 
-    // ==================== کنترل از راه دور سرورهای Kaggle (Zero-Touch) ====================
+    // ==================== ساخت نوت‌بوک و مدیریت سرورهای داینامیک ====================
 
-    fun launchRemoteModel(model: AiModelSpec, driveFolderId: String = "") {
-        val category = model.category
-        remoteSessionJobs[category]?.cancel()
-
-        remoteSessionJobs[category] = viewModelScope.launch {
-            // ۱. تنظیم وضعیت دسته روی در حال بررسی و پاک کردن آدرس قبلی برای جلوگیری از تداخل
-            updateCategoryConnectionState(
-                category = category,
-                status = ConnectionStatus.CHECKING,
-                url = "",
-                message = "در حال ارسال دستور استارت ${model.name} به کگل..."
-            )
+    fun createKaggleServerNotebook(
+        model: AiModelSpec,
+        useGpu: Boolean,
+        onOpenBrowserUrl: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCreatingNotebook = true,
+                    lastCreatedEditUrl = null,
+                    connectionMessage = "در حال ساخت نوت‌بوک ${model.name} روی کگل..."
+                )
+            }
 
             val pythonScript = KaggleServerTemplate.buildPythonScript(
                 selectedModel = model,
-                driveFolderId = driveFolderId
+                useGpu = useGpu
             )
 
             val launchResult = apiClient.launchRemoteSession(
-                category = category.name.lowercase(),
+                category = model.category.name.lowercase(),
                 model = model,
+                useGpu = useGpu,
                 pythonCode = pythonScript
             )
 
-            launchResult.onFailure { err ->
-                val failMsg = err.message ?: "خطا در ارسال دستور به کگل"
-                updateCategoryConnectionState(
-                    category = category,
-                    status = ConnectionStatus.DISCONNECTED,
-                    url = "",
-                    message = failMsg
-                )
-                emitMessage(failMsg)
-                return@launch
-            }
-
-            val launched = launchResult.getOrThrow()
-            activeRemoteSessionIds[category] = launched.sessionId
-            val startMsg = "نوت‌بوک ${launched.slug} استارت شد؛ در انتظار آماده شدن GPU..."
-            _uiState.update { it.copy(connectionMessage = startMsg) }
-            emitMessage(startMsg)
-
-            // ۲. بررسی دوره‌ای دیتابیس هاست (هر ۴ ثانیه) تا زمان آماده شدن تونل Cloudflare
-            var attempts = 0
-            val maxAttempts = 180 // حداکثر ۱۲ دقیقه انتظار برای صف و لود مدل
-
-            while (isActive && attempts < maxAttempts) {
-                delay(4000L)
-                attempts++
-
-                val pollRes = apiClient.pollRemoteSession(
-                    sessionId = launched.sessionId,
-                    modelId = model.id
-                )
-
-                pollRes.onSuccess { poll ->
-                    if (poll.isReady && poll.serverUrl.isNotBlank()) {
-                        val normalized = apiClient.normalizeBaseUrl(poll.serverUrl) ?: poll.serverUrl
-                        updateCategoryConnectionState(
-                            category = category,
-                            status = ConnectionStatus.CONNECTED,
-                            url = normalized,
-                            message = "✅ سرور ${model.name} آنلاین شد!"
-                        )
-                        saveCurrentUrlsToPreferences()
-                        emitMessage("✅ سرور ${model.name} آماده و متصل شد!")
-                        return@launch
-                    } else {
-                        _uiState.update {
-                            it.copy(connectionMessage = "${poll.message} (${attempts * 4} ثانیه)")
-                        }
-                    }
+            launchResult.onSuccess { launched ->
+                _uiState.update {
+                    it.copy(
+                        isCreatingNotebook = false,
+                        lastCreatedEditUrl = launched.editUrl,
+                        connectionMessage = "✅ نوت‌بوک ساخته شد! وارد کگل شوید، Run All بزنید و آدرس را در کادر زیر ثبت کنید."
+                    )
                 }
-            }
-
-            if (isActive) {
-                val timeoutMsg = "زمان انتظار برای آماده شدن ${model.name} به پایان رسید."
-                updateCategoryConnectionState(
-                    category = category,
-                    status = ConnectionStatus.DISCONNECTED,
-                    url = "",
-                    message = timeoutMsg
-                )
-                emitMessage(timeoutMsg)
+                emitMessage("نوت‌بوک ساخته شد؛ در حال باز کردن صفحه کگل...")
+                onOpenBrowserUrl(launched.editUrl)
+            }.onFailure { err ->
+                val failMsg = err.message ?: "خطا در ساخت نوت‌بوک روی کگل"
+                _uiState.update {
+                    it.copy(
+                        isCreatingNotebook = false,
+                        connectionMessage = failMsg
+                    )
+                }
+                emitMessage(failMsg)
             }
         }
     }
 
-    fun stopRemoteCategory(category: GeneratorCategory) {
-        remoteSessionJobs[category]?.cancel()
-        val sessionId = activeRemoteSessionIds.remove(category).orEmpty()
+    fun updatePendingServerUrlInput(url: String) {
+        _uiState.update { it.copy(pendingServerUrlInput = url) }
+    }
+
+    fun registerDynamicServer(
+        model: AiModelSpec,
+        useGpu: Boolean,
+        rawUrl: String
+    ) {
+        val normalized = apiClient.normalizeBaseUrl(rawUrl)
+        if (normalized == null) {
+            emitMessage("لطفاً آدرس معتبر https://....trycloudflare.com را وارد کنید.")
+            return
+        }
 
         viewModelScope.launch {
+            _uiState.update { it.copy(isVerifyingServerUrl = true) }
+            val healthRes = apiClient.checkHealth(normalized)
+            healthRes.onSuccess {
+                val currentList = _uiState.value.dynamicServers
+                val nextNum = (currentList.maxOfOrNull { s -> s.serverNumber } ?: 0) + 1
+                val newServer = DynamicServer(
+                    id = UUID.randomUUID().toString(),
+                    serverNumber = nextNum,
+                    category = model.category,
+                    modelId = model.id,
+                    modelName = model.name,
+                    useGpu = useGpu,
+                    url = normalized
+                )
+                val updatedList = currentList + newServer
+                val newSelText = if (model.category == GeneratorCategory.TEXT) newServer.id else _uiState.value.selectedTextServerId
+                val newSelImage = if (model.category == GeneratorCategory.IMAGE) newServer.id else _uiState.value.selectedImageServerId
+                val newSelVideo = if (model.category == GeneratorCategory.VIDEO) newServer.id else _uiState.value.selectedVideoServerId
+
+                _uiState.update {
+                    it.copy(
+                        isVerifyingServerUrl = false,
+                        pendingServerUrlInput = "",
+                        dynamicServers = updatedList,
+                        selectedTextServerId = newSelText,
+                        selectedImageServerId = newSelImage,
+                        selectedVideoServerId = newSelVideo,
+                        connectionMessage = "✅ ${newServer.getBadgeTitle()} با موفقیت ثبت و فعال شد!"
+                    )
+                }
+                preferences.saveDynamicServers(updatedList, newSelText, newSelImage, newSelVideo)
+                syncDynamicServersToCategoryUrls()
+                emitMessage("✅ ${newServer.getBadgeTitle()} اضافه شد!")
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isVerifyingServerUrl = false,
+                        connectionMessage = "اتصال به آدرس واردشده برقرار نشد: ${err.message}"
+                    )
+                }
+                emitMessage("سرور در دسترس نیست؛ مطمئن شوید Run All در کگل تمام شده است.")
+            }
+        }
+    }
+
+    fun selectActiveServer(server: DynamicServer) {
+        viewModelScope.launch {
+            val s = _uiState.value
+            val newSelText = if (server.category == GeneratorCategory.TEXT) server.id else s.selectedTextServerId
+            val newSelImage = if (server.category == GeneratorCategory.IMAGE) server.id else s.selectedImageServerId
+            val newSelVideo = if (server.category == GeneratorCategory.VIDEO) server.id else s.selectedVideoServerId
+
             _uiState.update {
-                it.copy(connectionMessage = "در حال ارسال فرمان توقف سرور ${category.title}...")
+                it.copy(
+                    selectedTextServerId = newSelText,
+                    selectedImageServerId = newSelImage,
+                    selectedVideoServerId = newSelVideo
+                )
             }
-
-            val stopRes = apiClient.stopRemoteSession(
-                category = category.name.lowercase(),
-                sessionId = sessionId
-            )
-
-            updateCategoryConnectionState(
-                category = category,
-                status = ConnectionStatus.DISCONNECTED,
-                url = "",
-                message = stopRes.getOrElse { it.message ?: "سرور متوقف شد." }
-            )
-            saveCurrentUrlsToPreferences()
-            emitMessage(stopRes.getOrElse { "سرور متوقف شد." })
+            preferences.saveDynamicServers(s.dynamicServers, newSelText, newSelImage, newSelVideo)
+            syncDynamicServersToCategoryUrls()
+            emitMessage("سرور فعال تغییر کرد به: ${server.getBadgeTitle()}")
         }
     }
 
-    private fun updateCategoryConnectionState(
-        category: GeneratorCategory,
-        status: ConnectionStatus,
-        url: String,
-        message: String?
-    ) {
-        _uiState.update { s ->
-            val updated = when (category) {
-                GeneratorCategory.TEXT -> s.copy(
-                    textServerUrlInput = url,
-                    textConnectedUrl = url,
-                    textConnectionStatus = status,
-                    connectionMessage = message
-                )
-                GeneratorCategory.IMAGE -> s.copy(
-                    imageServerUrlInput = url,
-                    imageConnectedUrl = url,
-                    imageConnectionStatus = status,
-                    connectionMessage = message
-                )
-                GeneratorCategory.VIDEO -> s.copy(
-                    videoServerUrlInput = url,
-                    videoConnectedUrl = url,
-                    videoConnectionStatus = status,
-                    connectionMessage = message
+    fun removeDynamicServer(serverId: String) {
+        viewModelScope.launch {
+            val s = _uiState.value
+            val updatedList = s.dynamicServers.filterNot { it.id == serverId }
+            val newSelText = if (s.selectedTextServerId == serverId) {
+                updatedList.lastOrNull { it.category == GeneratorCategory.TEXT }?.id
+            } else s.selectedTextServerId
+            val newSelImage = if (s.selectedImageServerId == serverId) {
+                updatedList.lastOrNull { it.category == GeneratorCategory.IMAGE }?.id
+            } else s.selectedImageServerId
+            val newSelVideo = if (s.selectedVideoServerId == serverId) {
+                updatedList.lastOrNull { it.category == GeneratorCategory.VIDEO }?.id
+            } else s.selectedVideoServerId
+
+            _uiState.update {
+                it.copy(
+                    dynamicServers = updatedList,
+                    selectedTextServerId = newSelText,
+                    selectedImageServerId = newSelImage,
+                    selectedVideoServerId = newSelVideo
                 )
             }
-
-            val anyConnected = listOf(
-                updated.textConnectionStatus,
-                updated.imageConnectionStatus,
-                updated.videoConnectionStatus
-            ).any { it == ConnectionStatus.CONNECTED }
-
-            val anyChecking = listOf(
-                updated.textConnectionStatus,
-                updated.imageConnectionStatus,
-                updated.videoConnectionStatus
-            ).any { it == ConnectionStatus.CHECKING }
-
-            val overallStatus = when {
-                anyConnected -> ConnectionStatus.CONNECTED
-                anyChecking -> ConnectionStatus.CHECKING
-                else -> ConnectionStatus.DISCONNECTED
-            }
-
-            updated.copy(connectionStatus = overallStatus)
+            preferences.saveDynamicServers(updatedList, newSelText, newSelImage, newSelVideo)
+            syncDynamicServersToCategoryUrls()
+            emitMessage("سرور از لیست حذف شد.")
         }
     }
 
-    private suspend fun saveCurrentUrlsToPreferences() {
+    private suspend fun syncDynamicServersToCategoryUrls() {
         val s = _uiState.value
-        preferences.saveAllServerUrls(
-            textUrl = s.textConnectedUrl,
-            imageUrl = s.imageConnectedUrl,
-            videoUrl = s.videoConnectedUrl
-        )
+        val activeText = s.dynamicServers.find { it.id == s.selectedTextServerId }
+            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.TEXT }
+        val activeImage = s.dynamicServers.find { it.id == s.selectedImageServerId }
+            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.IMAGE }
+        val activeVideo = s.dynamicServers.find { it.id == s.selectedVideoServerId }
+            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.VIDEO }
+
+        val tUrl = activeText?.url ?: s.textConnectedUrl
+        val iUrl = activeImage?.url ?: s.imageConnectedUrl
+        val vUrl = activeVideo?.url ?: s.videoConnectedUrl
+
+        val tStat = if (tUrl.isNotBlank()) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED
+        val iStat = if (iUrl.isNotBlank()) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED
+        val vStat = if (vUrl.isNotBlank()) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED
+        val anyConn = listOf(tStat, iStat, vStat).any { it == ConnectionStatus.CONNECTED }
+
+        val subtitle = activeText?.getBadgeTitle()
+            ?: activeImage?.getBadgeTitle()
+            ?: activeVideo?.getBadgeTitle()
+            ?: "GPU T4 x2 (30GB VRAM)"
+
+        _uiState.update {
+            it.copy(
+                textServerUrlInput = tUrl,
+                imageServerUrlInput = iUrl,
+                videoServerUrlInput = vUrl,
+                textConnectedUrl = tUrl,
+                imageConnectedUrl = iUrl,
+                videoConnectedUrl = vUrl,
+                textConnectionStatus = tStat,
+                imageConnectionStatus = iStat,
+                videoConnectionStatus = vStat,
+                connectionStatus = if (anyConn) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED,
+                healthInfo = it.healthInfo.copy(ok = anyConn, gpuName = subtitle)
+            )
+        }
+        preferences.saveAllServerUrls(tUrl, iUrl, vUrl)
     }
 
     // --- Navigation & Shell ---
@@ -263,10 +295,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleConnectionDrawer() {
         _uiState.update { it.copy(isConnectionDrawerOpen = !it.isConnectionDrawerOpen) }
-    }
-
-    fun setConnectionDrawerOpen(open: Boolean) {
-        _uiState.update { it.copy(isConnectionDrawerOpen = open) }
     }
 
     fun updateTextServerUrlInput(url: String) {
@@ -391,35 +419,38 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun resolveTextBaseUrl(): String? {
         val s = _uiState.value
-        val candidate = apiClient.normalizeBaseUrl(s.textConnectedUrl.ifBlank { s.textServerUrlInput })
+        val activeDynText = s.dynamicServers.find { it.id == s.selectedTextServerId }?.url
+            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.TEXT }?.url
+        val candidate = apiClient.normalizeBaseUrl(activeDynText ?: s.textConnectedUrl.ifBlank { s.textServerUrlInput })
             ?: apiClient.normalizeBaseUrl(s.imageConnectedUrl.ifBlank { s.imageServerUrlInput })
             ?: apiClient.normalizeBaseUrl(s.videoConnectedUrl.ifBlank { s.videoServerUrlInput })
         if (candidate == null) {
-            _uiState.update { it.copy(isConnectionDrawerOpen = true) }
-            emitMessage("لطفاً آدرس سرور متن/پرامپت (LLM) را وارد کنید.")
+            emitMessage("ابتدا در صفحه خانه یک سرور متنی ایجاد و ثبت کنید.")
         }
         return candidate
     }
 
     private fun resolveImageBaseUrl(): String? {
         val s = _uiState.value
-        val candidate = apiClient.normalizeBaseUrl(s.imageConnectedUrl.ifBlank { s.imageServerUrlInput })
+        val activeDynImg = s.dynamicServers.find { it.id == s.selectedImageServerId }?.url
+            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.IMAGE }?.url
+        val candidate = apiClient.normalizeBaseUrl(activeDynImg ?: s.imageConnectedUrl.ifBlank { s.imageServerUrlInput })
             ?: apiClient.normalizeBaseUrl(s.textConnectedUrl.ifBlank { s.textServerUrlInput })
         if (candidate == null) {
-            _uiState.update { it.copy(isConnectionDrawerOpen = true) }
-            emitMessage("لطفاً آدرس سرور استودیو عکس را در منوی اتصال بالا وارد کنید.")
+            emitMessage("ابتدا در صفحه خانه یک سرور عکس ایجاد و ثبت کنید.")
         }
         return candidate
     }
 
     private fun resolveVideoBaseUrl(): String? {
         val s = _uiState.value
-        val candidate = apiClient.normalizeBaseUrl(s.videoConnectedUrl.ifBlank { s.videoServerUrlInput })
+        val activeDynVid = s.dynamicServers.find { it.id == s.selectedVideoServerId }?.url
+            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.VIDEO }?.url
+        val candidate = apiClient.normalizeBaseUrl(activeDynVid ?: s.videoConnectedUrl.ifBlank { s.videoServerUrlInput })
             ?: apiClient.normalizeBaseUrl(s.imageConnectedUrl.ifBlank { s.imageServerUrlInput })
             ?: apiClient.normalizeBaseUrl(s.textConnectedUrl.ifBlank { s.textServerUrlInput })
         if (candidate == null) {
-            _uiState.update { it.copy(isConnectionDrawerOpen = true) }
-            emitMessage("لطفاً آدرس سرور استودیو ویدئو را در منوی اتصال بالا وارد کنید.")
+            emitMessage("ابتدا در صفحه خانه یک سرور ویدئو ایجاد و ثبت کنید.")
         }
         return candidate
     }
@@ -1029,7 +1060,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --- Server Recovery & Output History (Aggregates from all connected servers) ---
+    // --- Server Recovery & Output History ---
 
     fun openRecoveryGallery() {
         _uiState.update { it.copy(isRecoveryOpen = true) }
@@ -1042,11 +1073,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshRecoveryOutputs() {
         val s = _uiState.value
-        val urls = listOfNotNull(
+        val urls = (s.dynamicServers.map { it.url } + listOfNotNull(
             apiClient.normalizeBaseUrl(s.imageConnectedUrl.ifBlank { s.imageServerUrlInput }),
             apiClient.normalizeBaseUrl(s.videoConnectedUrl.ifBlank { s.videoServerUrlInput }),
             apiClient.normalizeBaseUrl(s.textConnectedUrl.ifBlank { s.textServerUrlInput })
-        ).distinct()
+        )).distinct()
 
         if (urls.isEmpty()) {
             _uiState.update {
@@ -1089,10 +1120,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
-    }
-
-    fun onOutputDeletedOrDismissedError() {
-        _uiState.update { it.copy(recoveryError = null) }
     }
 
     fun openVideoOutputInStudio(item: ServerOutputItem) {
