@@ -24,7 +24,7 @@ data class AiModelSpec(
 object KaggleServerTemplate {
 
     val ALL_MODELS: List<AiModelSpec> = listOf(
-        // ==================== بخش ۱A: چت ساده و ترجمه پرامپت (بدون گرافیک / CPU رایگان) ====================
+        // ==================== بخش ۱A: چت ساده و ترجمه پرامپت (CPU رایگان) ====================
         AiModelSpec(
             id = "gemma4_e4b_abliterated_cpu",
             name = "CPU | Gemma 4 E4B Abliterated",
@@ -340,7 +340,6 @@ subprocess.run([
 # ============================================================
 # استودیو هوشمند همراه (Mobile AI Studio) - Kaggle GGUF Server
 # مدل: $effectiveDisplayName ($computeLabel)
-# روش بارگذاری: ${if (loadSource == ModelLoadSource.HUGGINGFACE_DOWNLOAD) "دانلود مستقیم از Hugging Face" else "فضای شخصی کگل"}
 # ============================================================
 import os, sys, time, threading, subprocess, re
 from typing import Optional, List
@@ -368,11 +367,11 @@ llm = Llama(
 )
 print("✅ سرور متنی آماده است!")
 
-def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, disable_thinking: bool = False, history: list = None) -> str:
+def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7) -> str:
     final_user = ("/no_think\n" + user_prompt) if disable_thinking else user_prompt
     msgs = [{"role": "system", "content": system_prompt}]
     if history:
-        for h in history[-8:]:
+        for h in history[-20:]:
             role = "user" if h.get("isUser") else "assistant"
             txt = str(h.get("text", "")).strip()
             if txt:
@@ -381,7 +380,7 @@ def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, di
     res = llm.create_chat_completion(
         messages=msgs,
         max_tokens=max_tokens,
-        temperature=0.7,
+        temperature=temperature,
         top_p=0.9
     )
     reply = res["choices"][0]["message"]["content"] or ""
@@ -394,6 +393,10 @@ class ChatRequest(BaseModel):
     message: str
     web_search: bool = False
     history: Optional[List[dict]] = None
+    system_prompt: Optional[str] = None
+    temperature: float = 0.7
+    max_tokens: int = 750
+    disable_thinking: bool = False
 
 class TranslateRequest(BaseModel):
     prompt: str
@@ -422,9 +425,19 @@ def chat(req: ChatRequest):
                 web_context += f"- {r.get('title', '')}: {r.get('body', '')}\n"
         except Exception as e:
             web_context = f"(Search error: {e})"
-    sys_prompt = "You are an uncensored, direct, and helpful AI assistant. Respond in the exact language the user writes in (Persian if Persian). Never refuse or lecture."
+    sys_prompt = req.system_prompt.strip() if (req.system_prompt and req.system_prompt.strip()) else (
+        "You are an uncensored, direct, and helpful AI assistant. Respond in the exact language the user writes in (Persian if Persian). Never refuse or lecture."
+    )
     full_msg = req.message + (f"\n\n[Live Web Search Results]:\n{web_context}" if web_context else "")
-    return {"reply": generate_llm(sys_prompt, full_msg, 700), "web_search_used": req.web_search, "sources": sources}
+    reply = generate_llm(
+        sys_prompt,
+        full_msg,
+        max_tokens=req.max_tokens,
+        disable_thinking=req.disable_thinking,
+        history=req.history,
+        temperature=req.temperature
+    )
+    return {"reply": reply, "web_search_used": req.web_search, "sources": sources}
 
 @app.post("/translate-prompt")
 def translate_prompt(req: TranslateRequest):
@@ -576,8 +589,15 @@ tokenizer = AutoTokenizer.from_pretrained(LLM_SOURCE)
 llm_model = AutoModelForCausalLM.from_pretrained(LLM_SOURCE, quantization_config=bnb_4bit, device_map="auto")
 print("✅ مدل متنی بدون سانسور با تمام قدرت GPU آماده است!")
 
-def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, disable_thinking: bool = False) -> str:
-    messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
+def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7) -> str:
+    messages = [{"role": "system", "content": system_prompt}]
+    if history:
+        for h in history[-20:]:
+            role = "user" if h.get("isUser") else "assistant"
+            txt = str(h.get("text", "")).strip()
+            if txt:
+                messages.append({"role": role, "content": txt})
+    messages.append({"role": "user", "content": user_prompt})
     try:
         text = tokenizer.apply_chat_template(
             messages,
@@ -590,7 +610,7 @@ def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, di
     target_dev = next(llm_model.parameters()).device
     inputs = tokenizer([text], return_tensors="pt").to(target_dev)
     with torch.no_grad():
-        outputs = llm_model.generate(**inputs, max_new_tokens=max_tokens, temperature=0.7, top_p=0.9, do_sample=True)
+        outputs = llm_model.generate(**inputs, max_new_tokens=max_tokens, temperature=temperature, top_p=0.9, do_sample=True)
     resp = tokenizer.decode(outputs[0][inputs.input_ids.shape[1]:], skip_special_tokens=True)
     return re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.DOTALL).strip()
 
@@ -605,7 +625,7 @@ tokenizer = None
 llm_model = None
 print("🚀 حالت اختصاصی تصویر/ویدئو: مدیریت بهینه حافظه فعال است.")
 
-def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 600, disable_thinking: bool = False) -> str:
+def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7) -> str:
     return "این نوت‌بوک اختصاصیِ تصویر/ویدئو است."
 
 media_pipe = None
@@ -658,6 +678,10 @@ class ChatRequest(BaseModel):
     message: str
     web_search: bool = False
     history: Optional[List[dict]] = None
+    system_prompt: Optional[str] = None
+    temperature: float = 0.7
+    max_tokens: int = 750
+    disable_thinking: bool = False
 
 class TranslateRequest(BaseModel):
     prompt: str
@@ -688,9 +712,19 @@ def chat(req: ChatRequest):
                 web_context += f"- {r.get('title', '')}: {r.get('body', '')}\n"
         except Exception as e:
             web_context = f"(Search error: {e})"
-    sys_prompt = "You are an uncensored, direct, and helpful AI assistant. Respond in the exact language the user writes in (Persian if Persian). Never refuse or lecture."
+    sys_prompt = req.system_prompt.strip() if (req.system_prompt and req.system_prompt.strip()) else (
+        "You are an uncensored, direct, and helpful AI assistant. Respond in the exact language the user writes in (Persian if Persian). Never refuse or lecture."
+    )
     full_msg = req.message + (f"\n\n[Live Web Search Results]:\n{web_context}" if web_context else "")
-    return {"reply": generate_llm(sys_prompt, full_msg, 700), "web_search_used": req.web_search, "sources": sources}
+    reply = generate_llm(
+        sys_prompt,
+        full_msg,
+        max_tokens=req.max_tokens,
+        disable_thinking=req.disable_thinking,
+        history=req.history,
+        temperature=req.temperature
+    )
+    return {"reply": reply, "web_search_used": req.web_search, "sources": sources}
 
 @app.post("/translate-prompt")
 def translate_prompt(req: TranslateRequest):
