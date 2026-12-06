@@ -37,6 +37,31 @@ enum class JobPhase {
     FAILED
 }
 
+enum class AiTone(val label: String, val promptInstruction: String) {
+    DEFAULT("عادی و متعادل", "Respond clearly, directly, and naturally in the user's language."),
+    PROFESSIONAL("رسمی و تخصصی", "Use a formal, academic, and technically precise tone."),
+    FRIENDLY("صمیمی و محاوره‌ای", "Use a warm, friendly, and conversational Persian tone."),
+    CONCISE("کوتاه و خلاصه", "Be extremely concise, direct, and to the point without extra filler.")
+}
+
+data class ChatSettings(
+    val customSystemPrompt: String = "",
+    val tone: AiTone = AiTone.DEFAULT,
+    val contextMessagesCount: Int = 8,
+    val useGlobalMemory: Boolean = true,
+    val temperature: Float = 0.7f,
+    val maxTokens: Int = 750,
+    val disableThinking: Boolean = false
+)
+
+data class ChatSession(
+    val id: String,
+    val title: String,
+    val messages: List<ChatMessage> = emptyList(),
+    val settings: ChatSettings = ChatSettings(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 data class DynamicServer(
     val id: String,
     val serverNumber: Int,
@@ -111,17 +136,14 @@ data class ServerOutputItem(
 data class StudioUiState(
     val currentTab: StudioTab = StudioTab.HOME,
 
-    // لیست داینامیک سرورهای ساخته‌شده توسط کاربر
     val dynamicServers: List<DynamicServer> = emptyList(),
     val selectedTextServerId: String? = null,
     val selectedImageServerId: String? = null,
     val selectedVideoServerId: String? = null,
 
-    // وضعیت ثبت آدرس جدید
     val pendingServerUrlInput: String = "",
     val isVerifyingServerUrl: Boolean = false,
 
-    // فیلدهای سازگاری برای کشوی اتصال سریع
     val textServerUrlInput: String = "",
     val imageServerUrlInput: String = "",
     val videoServerUrlInput: String = "",
@@ -138,17 +160,20 @@ data class StudioUiState(
     val connectionMessage: String? = null,
     val healthInfo: HealthInfo = HealthInfo(),
 
-    // Home Quick Bridge
     val bridgePersianIdea: String = "",
 
-    // Chat
+    val chatSessions: List<ChatSession> = emptyList(),
+    val activeChatSessionId: String? = null,
+    val globalAiMemory: String = "",
+    val isMemoryDialogOpen: Boolean = false,
+    val isChatSettingsOpen: Boolean = false,
+
     val webSearchEnabled: Boolean = true,
     val chatInput: String = "",
     val chatMessages: List<ChatMessage> = emptyList(),
     val isChatLoading: Boolean = false,
     val chatError: String? = null,
 
-    // Image Studio
     val imageSubTab: ImageSubTab = ImageSubTab.GENERATE,
     val imagePersianPrompt: String = "",
     val imageEnglishPrompt: String = "",
@@ -161,7 +186,6 @@ data class StudioUiState(
     val imageJob: ActiveJobState = ActiveJobState(),
     val imageError: String? = null,
 
-    // Video Studio
     val videoSubTab: VideoSubTab = VideoSubTab.TEXT_TO_VIDEO,
     val videoPersianPrompt: String = "",
     val videoEnglishPrompt: String = "",
@@ -172,12 +196,10 @@ data class StudioUiState(
     val videoJob: ActiveJobState = ActiveJobState(),
     val videoError: String? = null,
 
-    // Recovery Gallery
     val isRecoveryOpen: Boolean = false,
     val isRecoveryLoading: Boolean = false,
     val recoveryOutputs: List<ServerOutputItem> = emptyList(),
     val recoveryError: String? = null,
 
-    // Busy transfer/download indicator
     val isDownloadingMedia: Boolean = false
 )
