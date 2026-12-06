@@ -1,215 +1,143 @@
-package com.example.data
+package com.example.ui.viewmodel
 
-enum class StudioTab {
-    HOME,
-    CHAT,
-    IMAGE,
-    VIDEO,
-    NOTEBOOKS
-}
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.R
+import com.example.data.ActiveJobState
+import com.example.data.AiModelSpec
+import com.example.data.ChatMessage
+import com.example.data.ChatSession
+import com.example.data.ChatSettings
+import com.example.data.ConnectionStatus
+import com.example.data.DynamicServer
+import com.example.data.GeneratorCategory
+import com.example.data.HealthInfo
+import com.example.data.ImageSubTab
+import com.example.data.JobPhase
+import com.example.data.KaggleApiClient
+import com.example.data.MediaUtils
+import com.example.data.ServerOutputItem
+import com.example.data.StudioPreferences
+import com.example.data.StudioTab
+import com.example.data.StudioUiState
+import com.example.data.VideoSubTab
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.UUID
 
-enum class ConnectionStatus {
-    DISCONNECTED,
-    CHECKING,
-    CONNECTED
-}
+class StudioViewModel(application: Application) : AndroidViewModel(application) {
 
-enum class ModelLoadSource {
-    HUGGINGFACE_DOWNLOAD,
-    KAGGLE_PRIVATE
-}
+    private val preferences = StudioPreferences(application)
+    private val apiClient = KaggleApiClient()
 
-enum class ImageSubTab {
-    GENERATE,
-    EDIT
-}
+    private val _uiState = MutableStateFlow(StudioUiState())
+    val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
 
-enum class VideoSubTab {
-    TEXT_TO_VIDEO,
-    IMAGE_TO_VIDEO
-}
+    private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
-enum class JobPhase {
-    IDLE,
-    SUBMITTING,
-    RUNNING,
-    COMPLETED,
-    FAILED
-}
+    private var imagePollJob: Job? = null
+    private var videoPollJob: Job? = null
 
-enum class AiTone(val label: String, val promptInstruction: String) {
-    DEFAULT("عادی و متعادل", "Respond clearly, directly, and naturally in the user's language."),
-    PROFESSIONAL("رسمی و تخصصی", "Use a formal, academic, and technically precise tone."),
-    FRIENDLY("صمیمی و محاوره‌ای", "Use a warm, friendly, and conversational Persian tone."),
-    CONCISE("کوتاه و خلاصه", "Be extremely concise, direct, and to the point without extra filler.")
-}
+    init {
+        viewModelScope.launch {
+            val saved = preferences.serverUrlsFlow.first()
+            val savedWebSearch = preferences.webSearchFlow.first()
+            val savedDynamicServers = preferences.dynamicServersFlow.first()
+            val (selTextId, selImageId, selVideoId) = preferences.selectedServerIdsFlow.first()
 
-data class ChatSettings(
-    val customSystemPrompt: String = "",
-    val tone: AiTone = AiTone.DEFAULT,
-    val contextMessagesCount: Int = 8,
-    val useGlobalMemory: Boolean = true,
-    val temperature: Float = 0.7f,
-    val maxTokens: Int = 750,
-    val disableThinking: Boolean = false
-)
+            val (loadedSessions, loadedActiveId) = preferences.loadChatSessions()
+            val loadedMemory = preferences.getGlobalMemory()
+            val initialSessions = loadedSessions.ifEmpty {
+                listOf(ChatSession(id = UUID.randomUUID().toString(), title = "گفتگوی جدید ۱"))
+            }
+            val activeSession = initialSessions.find { it.id == loadedActiveId } ?: initialSessions.first()
 
-data class ChatSession(
-    val id: String,
-    val title: String,
-    val messages: List<ChatMessage> = emptyList(),
-    val settings: ChatSettings = ChatSettings(),
-    val updatedAtMillis: Long = System.currentTimeMillis()
-)
-
-data class DynamicServer(
-    val id: String,
-    val serverNumber: Int,
-    val category: GeneratorCategory,
-    val modelId: String,
-    val modelName: String,
-    val useGpu: Boolean,
-    val url: String
-) {
-    fun getBadgeTitle(): String {
-        val hw = if (useGpu) "GPU" else "CPU"
-        val shortName = modelName.substringAfter("|").substringBefore("(").trim()
-        return "$shortName + $hw"
-    }
-}
-
-data class HealthInfo(
-    val ok: Boolean = true,
-    val gpuName: String = "GPU T4 x2",
-    val vramText: String = "30GB VRAM",
-    val ramText: String = "30GB RAM",
-    val message: String = ""
-)
-
-data class ChatMessage(
-    val id: String,
-    val isUser: Boolean,
-    val text: String,
-    val webSearchUsed: Boolean = false,
-    val sources: List<String> = emptyList(),
-    val timestampMillis: Long = System.currentTimeMillis()
-)
-
-data class PickedImage(
-    val bytes: ByteArray,
-    val fileName: String,
-    val width: Int,
-    val height: Int
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is PickedImage) return false
-        return fileName == other.fileName && width == other.width && height == other.height && bytes.contentEquals(other.bytes)
+            _uiState.update {
+                it.copy(
+                    dynamicServers = savedDynamicServers,
+                    selectedTextServerId = selTextId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.TEXT }?.id,
+                    selectedImageServerId = selImageId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.IMAGE }?.id,
+                    selectedVideoServerId = selVideoId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.VIDEO }?.id,
+                    textServerUrlInput = saved.textUrl,
+                    imageServerUrlInput = saved.imageUrl,
+                    videoServerUrlInput = saved.videoUrl,
+                    textConnectedUrl = saved.textUrl,
+                    imageConnectedUrl = saved.imageUrl,
+                    videoConnectedUrl = saved.videoUrl,
+                    webSearchEnabled = savedWebSearch,
+                    chatSessions = initialSessions,
+                    activeChatSessionId = activeSession.id,
+                    chatMessages = activeSession.messages,
+                    globalAiMemory = loadedMemory
+                )
+            }
+            syncDynamicServersToCategoryUrls()
+            if (savedDynamicServers.isNotEmpty() || saved.textUrl.isNotBlank() || saved.imageUrl.isNotBlank() || saved.videoUrl.isNotBlank()) {
+                testAndConnect(silent = true)
+            }
+        }
     }
 
-    override fun hashCode(): Int {
-        var result = bytes.contentHashCode()
-        result = 31 * result + fileName.hashCode()
-        result = 31 * result + height
-        return result
+    private fun appString(resId: Int): String = getApplication<Application>().getString(resId)
+
+    private fun emitMessage(message: String) {
+        _snackbarEvents.tryEmit(message)
     }
-}
 
-data class ActiveJobState(
-    val jobId: String? = null,
-    val phase: JobPhase = JobPhase.IDLE,
-    val progress: Float = 0f,
-    val statusText: String = "",
-    val resultUrl: String? = null,
-    val errorText: String? = null
-)
+    // ==================== مدیریت سرورهای داینامیک ====================
 
-data class ServerOutputItem(
-    val id: String,
-    val fileName: String,
-    val url: String,
-    val isVideo: Boolean,
-    val sizeLabel: String = "",
-    val createdAtLabel: String = ""
-)
+    fun updatePendingServerUrlInput(url: String) {
+        _uiState.update { it.copy(pendingServerUrlInput = url) }
+    }
 
-data class StudioUiState(
-    val currentTab: StudioTab = StudioTab.HOME,
+    fun registerDynamicServer(
+        model: AiModelSpec,
+        useGpu: Boolean,
+        rawUrl: String,
+        customModelLabel: String = ""
+    ) {
+        val normalized = apiClient.normalizeBaseUrl(rawUrl)
+        if (normalized == null) {
+            emitMessage("لطفاً آدرس معتبر https://....trycloudflare.com را وارد کنید.")
+            return
+        }
 
-    // لیست داینامیک سرورهای ساخته‌شده توسط کاربر
-    val dynamicServers: List<DynamicServer> = emptyList(),
-    val selectedTextServerId: String? = null,
-    val selectedImageServerId: String? = null,
-    val selectedVideoServerId: String? = null,
+        viewModelScope.launch {
+            _uiState.update { it.copy(isVerifyingServerUrl = true) }
+            val healthRes = apiClient.checkHealth(normalized)
+            healthRes.onSuccess {
+                val currentList = _uiState.value.dynamicServers
+                val nextNum = (currentList.maxOfOrNull { s -> s.serverNumber } ?: 0) + 1
+                val finalModelName = customModelLabel.trim().ifBlank { model.name }
 
-    // وضعیت ثبت آدرس جدید
-    val pendingServerUrlInput: String = "",
-    val isVerifyingServerUrl: Boolean = false,
+                val newServer = DynamicServer(
+                    id = UUID.randomUUID().toString(),
+                    serverNumber = nextNum,
+                    category = model.category,
+                    modelId = model.id,
+                    modelName = finalModelName,
+                    useGpu = useGpu,
+                    url = normalized
+                )
+                val updatedList = currentList + newServer
+                val newSelText = if (model.category == GeneratorCategory.TEXT) newServer.id else _uiState.value.selectedTextServerId
+                val newSelImage = if (model.category == GeneratorCategory.IMAGE) newServer.id else _uiState.value.selectedImageServerId
+                val newSelVideo = if (model.category == GeneratorCategory.VIDEO) newServer.id else _uiState.value.selectedVideoServerId
 
-    // فیلدهای سازگاری برای کشوی اتصال سریع
-    val textServerUrlInput: String = "",
-    val imageServerUrlInput: String = "",
-    val videoServerUrlInput: String = "",
-    val textConnectedUrl: String = "",
-    val imageConnectedUrl: String = "",
-    val videoConnectedUrl: String = "",
-
-    val textConnectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
-    val imageConnectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
-    val videoConnectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
-
-    val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
-    val isConnectionDrawerOpen: Boolean = false,
-    val connectionMessage: String? = null,
-    val healthInfo: HealthInfo = HealthInfo(),
-
-    // Home Quick Bridge
-    val bridgePersianIdea: String = "",
-
-    // Chat Multi-Session, Global Memory & Per-Chat Settings
-    val chatSessions: List<ChatSession> = emptyList(),
-    val activeChatSessionId: String? = null,
-    val globalAiMemory: String = "",
-    val isMemoryDialogOpen: Boolean = false,
-    val isChatSettingsOpen: Boolean = false,
-
-    // Chat Runtime
-    val webSearchEnabled: Boolean = true,
-    val chatInput: String = "",
-    val chatMessages: List<ChatMessage> = emptyList(),
-    val isChatLoading: Boolean = false,
-    val chatError: String? = null,
-
-    // Image Studio
-    val imageSubTab: ImageSubTab = ImageSubTab.GENERATE,
-    val imagePersianPrompt: String = "",
-    val imageEnglishPrompt: String = "",
-    val isImageTranslating: Boolean = false,
-    val editReferenceImage: PickedImage? = null,
-    val imageMaxDim: Int = 1024,
-    val imageAspectRatio: String = "9:16",
-    val imageSteps: Int = 20,
-    val imageCfg: Float = 3.5f,
-    val imageJob: ActiveJobState = ActiveJobState(),
-    val imageError: String? = null,
-
-    // Video Studio
-    val videoSubTab: VideoSubTab = VideoSubTab.TEXT_TO_VIDEO,
-    val videoPersianPrompt: String = "",
-    val videoEnglishPrompt: String = "",
-    val isVideoTranslating: Boolean = false,
-    val videoStartFrame: PickedImage? = null,
-    val videoDurationSeconds: Int = 5,
-    val videoAspectRatio: String = "9:16",
-    val videoJob: ActiveJobState = ActiveJobState(),
-    val videoError: String? = null,
-
-    // Recovery Gallery
-    val isRecoveryOpen: Boolean = false,
-    val isRecoveryLoading: Boolean = false,
-    val recoveryOutputs: List<ServerOutputItem> = emptyList(),
-    val recoveryError: String? = null,
-
-    // Busy transfer/download indicator
-    val isDownloadingMedia: Boolean = false
-)
+                val targetTab = when (model.category) {
+                    GeneratorCategory.TEXT -> StudioTab.CHAT
+                    GeneratorCategory.IMAGE -> StudioTab
