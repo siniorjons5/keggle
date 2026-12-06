@@ -44,6 +44,39 @@ enum class AiTone(val label: String, val promptInstruction: String) {
     CONCISE("کوتاه و خلاصه", "Be extremely concise, direct, and to the point without extra filler.")
 }
 
+data class CategorizedMemory(
+    val personalInfo: String = "",
+    val skillsAndTools: String = "",
+    val responseRules: String = "",
+    val activeProjects: String = ""
+) {
+    fun isNotEmpty(): Boolean {
+        return personalInfo.isNotBlank() ||
+            skillsAndTools.isNotBlank() ||
+            responseRules.isNotBlank() ||
+            activeProjects.isNotBlank()
+    }
+
+    fun toSystemPromptBlock(): String {
+        if (!isNotEmpty()) return ""
+        return buildString {
+            append("\n[حافظه دائمی و پروفایل کاربر - در موقعیت‌های مناسب مانند احوال‌پرسی با نام کاربر یا ارائه راهکارهای فنی از این اطلاعات به صورت کاملاً طبیعی و بدون تکرار ماشینی استفاده کن]:\n")
+            if (personalInfo.isNotBlank()) {
+                append("- مشخصات فردی کاربر:\n${personalInfo.trim()}\n")
+            }
+            if (skillsAndTools.isNotBlank()) {
+                append("- مهارت‌ها، زبان‌ها و ابزارها:\n${skillsAndTools.trim()}\n")
+            }
+            if (responseRules.isNotBlank()) {
+                append("- قوانین و ترجیحات پاسخ‌گویی:\n${responseRules.trim()}\n")
+            }
+            if (activeProjects.isNotBlank()) {
+                append("- پروژه‌ها و کارهای جاری:\n${activeProjects.trim()}\n")
+            }
+        }.trimEnd()
+    }
+}
+
 data class ChatSettings(
     val customSystemPrompt: String = "",
     val tone: AiTone = AiTone.DEFAULT,
@@ -82,7 +115,7 @@ data class DynamicServer(
     fun getBadgeTitle(): String {
         val hw = if (useGpu) "GPU" else "CPU"
         val shortName = modelName.substringAfter("|").substringBefore("(").trim()
-        return "$shortName + $hw"
+        return "$shortName +$hw"
     }
 }
 
@@ -172,7 +205,7 @@ data class StudioUiState(
 
     val chatSessions: List<ChatSession> = emptyList(),
     val activeChatSessionId: String? = null,
-    val globalAiMemory: String = "",
+    val categorizedMemory: CategorizedMemory = CategorizedMemory(),
     val isMemoryDialogOpen: Boolean = false,
     val isChatSettingsOpen: Boolean = false,
 
