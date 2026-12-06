@@ -1,5 +1,7 @@
 package com.example.data
 
+const val GEMINI_DIRECT_SERVER_ID = "google_gemini_direct_api"
+
 enum class StudioTab {
     HOME,
     CHAT,
@@ -77,6 +79,32 @@ data class CategorizedMemory(
     }
 }
 
+data class GeminiSettings(
+    val enabled: Boolean = false,
+    val apiKey: String = "",
+    val modelName: String = "gemini-2.5-flash",
+    val fetchedModels: List<String> = emptyList(),
+    val maxRequestsPerMinute: Int = 10,
+    val minuteTokenLimit: Int = 2500,
+    val minuteAlertPercent: Int = 90,
+    val dailyTokenLimit: Int = 5000,
+    val dailyAlertPercent: Int = 90,
+    val weeklyTokenLimit: Int = 10000,
+    val weeklyAlertPercent: Int = 90
+)
+
+data class GeminiUsageStats(
+    val minuteTokens: Int = 0,
+    val minuteRequests: Int = 0,
+    val minuteWindowStartMillis: Long = System.currentTimeMillis(),
+    val dailyTokens: Int = 0,
+    val dailyRequests: Int = 0,
+    val dayKey: Int = 0,
+    val weeklyTokens: Int = 0,
+    val weeklyRequests: Int = 0,
+    val weekKey: Int = 0
+)
+
 data class ChatSettings(
     val customSystemPrompt: String = "",
     val tone: AiTone = AiTone.DEFAULT,
@@ -115,7 +143,7 @@ data class DynamicServer(
     fun getBadgeTitle(): String {
         val hw = if (useGpu) "GPU" else "CPU"
         val shortName = modelName.substringAfter("|").substringBefore("(").trim()
-        return "$shortName +$hw"
+        return "$shortName + $hw"
     }
 }
 
@@ -211,6 +239,12 @@ data class StudioUiState(
 
     val appDefaultSettings: AppDefaultSettings = AppDefaultSettings(),
     val isAppSettingsOpen: Boolean = false,
+
+    val geminiSettings: GeminiSettings = GeminiSettings(),
+    val geminiUsageStats: GeminiUsageStats = GeminiUsageStats(),
+    val isGeminiDialogOpen: Boolean = false,
+    val isFetchingGeminiModels: Boolean = false,
+    val isTestingGeminiConnection: Boolean = false,
 
     val webSearchEnabled: Boolean = true,
     val chatInput: String = "",
