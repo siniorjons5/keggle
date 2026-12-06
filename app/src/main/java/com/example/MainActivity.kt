@@ -203,6 +203,7 @@ fun MobileAIStudioApp(
                                 onCreateNewChat = viewModel::createNewChatSession,
                                 onSelectChatSession = viewModel::selectChatSession,
                                 onDeleteChatSession = viewModel::deleteChatSession,
+                                onRenameChatSession = viewModel::renameChatSession,
                                 globalAiMemory = state.globalAiMemory,
                                 isMemoryDialogOpen = state.isMemoryDialogOpen,
                                 onOpenMemoryDialog = viewModel::openMemoryDialog,
