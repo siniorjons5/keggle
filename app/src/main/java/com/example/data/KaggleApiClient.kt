@@ -35,16 +35,8 @@ data class RemoteLaunchResult(
     val modelId: String,
     val modelName: String,
     val slug: String,
+    val editUrl: String,
     val message: String
-)
-
-data class RemotePollResult(
-    val isReady: Boolean,
-    val sessionId: String = "",
-    val modelId: String = "",
-    val modelName: String = "",
-    val serverUrl: String = "",
-    val message: String = ""
 )
 
 class KaggleApiClient {
@@ -64,11 +56,12 @@ class KaggleApiClient {
         .retryOnConnectionFailure(true)
         .build()
 
-    // ==================== پل ارتباطی خودکار با هاست و کگل ====================
+    // ==================== ساخت نوت‌بوک روی کگل با مدل انتخاب‌شده و سوئیچ GPU ====================
 
     suspend fun launchRemoteSession(
         category: String,
         model: AiModelSpec,
+        useGpu: Boolean,
         pythonCode: String
     ): Result<RemoteLaunchResult> = withContext(Dispatchers.IO) {
         runCatching {
@@ -78,6 +71,7 @@ class KaggleApiClient {
                 put("category", category.lowercase())
                 put("model_id", model.id)
                 put("model_name", model.name)
+                put("use_gpu", useGpu)
                 put("python_code", pythonCode)
             }
 
@@ -91,61 +85,22 @@ class KaggleApiClient {
                 val bodyStr = response.body?.string().orEmpty()
                 val json = runCatching { JSONObject(bodyStr) }.getOrNull()
                 if (!response.isSuccessful || json?.optString("status") != "launched") {
-                    val msg = json?.optString("message").orEmpty().ifBlank { "خطا در استارت کگل (کد ${response.code})" }
+                    val msg = json?.optString("message").orEmpty().ifBlank { "خطا در ساخت نوت‌بوک کگل (کد ${response.code})" }
                     throw IOException(msg)
+                }
+                val slug = json.optString("slug")
+                val editUrl = json.optString("edit_url").ifBlank {
+                    "https://www.kaggle.com/code/$slug/edit"
                 }
                 RemoteLaunchResult(
                     sessionId = json.optString("session_id"),
                     category = json.optString("category", category),
                     modelId = json.optString("model_id", model.id),
                     modelName = json.optString("model_name", model.name),
-                    slug = json.optString("slug"),
-                    message = json.optString("message", "نوت‌بوک در صف اجرا قرار گرفت.")
+                    slug = slug,
+                    editUrl = editUrl,
+                    message = json.optString("message", "نوت‌بوک ساخته شد؛ وارد ادیتور شوید و Run All را بزنید.")
                 )
-            }
-        }.mapFailureToPersian()
-    }
-
-    suspend fun pollRemoteSession(
-        sessionId: String,
-        modelId: String
-    ): Result<RemotePollResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val payload = JSONObject().apply {
-                put("action", "poll")
-                put("key", HOST_SECRET_KEY)
-                put("session_id", sessionId)
-                put("model_id", modelId)
-            }
-
-            val request = Request.Builder()
-                .url(BRIDGE_ENDPOINT)
-                .addHeader("X-Studio-Key", HOST_SECRET_KEY)
-                .post(payload.toString().toRequestBody(jsonMediaType))
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                val bodyStr = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw IOException("خطا در بررسی وضعیت سرور (${response.code})")
-                }
-                val json = JSONObject(bodyStr)
-                val status = json.optString("status")
-                if (status == "ready") {
-                    RemotePollResult(
-                        isReady = true,
-                        sessionId = json.optString("session_id"),
-                        modelId = json.optString("model_id"),
-                        modelName = json.optString("model_name"),
-                        serverUrl = json.optString("server_url"),
-                        message = "سرور آماده شد!"
-                    )
-                } else {
-                    RemotePollResult(
-                        isReady = false,
-                        message = json.optString("message", "در انتظار آماده شدن GPU...")
-                    )
-                }
             }
         }.mapFailureToPersian()
     }
@@ -174,7 +129,7 @@ class KaggleApiClient {
                 if (!response.isSuccessful) {
                     throw IOException(json?.optString("message").orEmpty().ifBlank { "خطا در توقف سرور" })
                 }
-                json?.optString("message", "سرور با موفقیت متوقف شد.") ?: "سرور متوقف شد."
+                json?.optString("message", "سرور متوقف شد.") ?: "سرور متوقف شد."
             }
         }.mapFailureToPersian()
     }
