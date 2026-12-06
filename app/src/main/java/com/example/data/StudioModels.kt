@@ -82,6 +82,8 @@ data class CategorizedMemory(
 data class GeminiSettings(
     val enabled: Boolean = false,
     val apiKey: String = "",
+    val apiKeys: List<String> = emptyList(),
+    val activeKeyIndex: Int = 0,
     val modelName: String = "gemini-3.5-flash-lite",
     val fetchedModels: List<String> = emptyList(),
     val maxRequestsPerMinute: Int = 10,
@@ -91,7 +93,21 @@ data class GeminiSettings(
     val dailyAlertPercent: Int = 90,
     val weeklyTokenLimit: Int = 10000,
     val weeklyAlertPercent: Int = 90
-)
+) {
+    fun resolvedKeys(): List<String> {
+        val cleaned = apiKeys.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleaned.isNotEmpty()) return cleaned
+        val single = apiKey.trim()
+        return if (single.isNotBlank()) listOf(single) else emptyList()
+    }
+
+    fun currentActiveKey(): String {
+        val list = resolvedKeys()
+        if (list.isEmpty()) return ""
+        val safeIdx = activeKeyIndex.coerceIn(0, list.lastIndex)
+        return list[safeIdx]
+    }
+}
 
 data class GeminiUsageStats(
     val minuteTokens: Int = 0,
