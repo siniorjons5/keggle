@@ -76,6 +76,7 @@ class KaggleApiClient {
         history: List<ChatMessage>,
         systemPrompt: String = "",
         temperature: Float = 0.7f,
+        topP: Float = 0.9f,
         maxTokens: Int = 750,
         disableThinking: Boolean = false
     ): Result<ChatReplyResult> = withContext(Dispatchers.IO) {
@@ -96,6 +97,7 @@ class KaggleApiClient {
                 put("history", historyArr)
                 put("system_prompt", systemPrompt)
                 put("temperature", temperature.toDouble())
+                put("top_p", topP.toDouble())
                 put("max_tokens", maxTokens)
                 put("disable_thinking", disableThinking)
             }
