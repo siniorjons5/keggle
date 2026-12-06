@@ -367,7 +367,7 @@ llm = Llama(
 )
 print("✅ سرور متنی آماده است!")
 
-def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7) -> str:
+def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7, top_p: float = 0.9) -> str:
     final_user = ("/no_think\n" + user_prompt) if disable_thinking else user_prompt
     msgs = [{"role": "system", "content": system_prompt}]
     if history:
@@ -381,7 +381,7 @@ def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, di
         messages=msgs,
         max_tokens=max_tokens,
         temperature=temperature,
-        top_p=0.9
+        top_p=top_p
     )
     reply = res["choices"][0]["message"]["content"] or ""
     return re.sub(r"<think>.*?(?:</think>|$)", "", reply, flags=re.DOTALL).strip()
@@ -395,6 +395,7 @@ class ChatRequest(BaseModel):
     history: Optional[List[dict]] = None
     system_prompt: Optional[str] = None
     temperature: float = 0.7
+    top_p: float = 0.9
     max_tokens: int = 750
     disable_thinking: bool = False
 
@@ -435,7 +436,8 @@ def chat(req: ChatRequest):
         max_tokens=req.max_tokens,
         disable_thinking=req.disable_thinking,
         history=req.history,
-        temperature=req.temperature
+        temperature=req.temperature,
+        top_p=req.top_p
     )
     return {"reply": reply, "web_search_used": req.web_search, "sources": sources}
 
@@ -589,7 +591,7 @@ tokenizer = AutoTokenizer.from_pretrained(LLM_SOURCE)
 llm_model = AutoModelForCausalLM.from_pretrained(LLM_SOURCE, quantization_config=bnb_4bit, device_map="auto")
 print("✅ مدل متنی بدون سانسور با تمام قدرت GPU آماده است!")
 
-def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7) -> str:
+def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7, top_p: float = 0.9) -> str:
     messages = [{"role": "system", "content": system_prompt}]
     if history:
         for h in history[-20:]:
@@ -610,7 +612,7 @@ def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, di
     target_dev = next(llm_model.parameters()).device
     inputs = tokenizer([text], return_tensors="pt").to(target_dev)
     with torch.no_grad():
-        outputs = llm_model.generate(**inputs, max_new_tokens=max_tokens, temperature=temperature, top_p=0.9, do_sample=True)
+        outputs = llm_model.generate(**inputs, max_new_tokens=max_tokens, temperature=temperature, top_p=top_p, do_sample=True)
     resp = tokenizer.decode(outputs[0][inputs.input_ids.shape[1]:], skip_special_tokens=True)
     return re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.DOTALL).strip()
 
@@ -625,7 +627,7 @@ tokenizer = None
 llm_model = None
 print("🚀 حالت اختصاصی تصویر/ویدئو: مدیریت بهینه حافظه فعال است.")
 
-def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7) -> str:
+def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7, top_p: float = 0.9) -> str:
     return "این نوت‌بوک اختصاصیِ تصویر/ویدئو است."
 
 media_pipe = None
@@ -680,6 +682,7 @@ class ChatRequest(BaseModel):
     history: Optional[List[dict]] = None
     system_prompt: Optional[str] = None
     temperature: float = 0.7
+    top_p: float = 0.9
     max_tokens: int = 750
     disable_thinking: bool = False
 
@@ -722,7 +725,8 @@ def chat(req: ChatRequest):
         max_tokens=req.max_tokens,
         disable_thinking=req.disable_thinking,
         history=req.history,
-        temperature=req.temperature
+        temperature=req.temperature,
+        top_p=req.top_p
     )
     return {"reply": reply, "web_search_used": req.web_search, "sources": sources}
 
