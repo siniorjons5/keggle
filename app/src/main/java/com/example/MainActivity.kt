@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.GeneratorCategory
 import com.example.data.KaggleServerTemplate
 import com.example.data.StudioTab
 import com.example.ui.components.RecoveryGalleryOverlay
@@ -173,12 +174,26 @@ fun MobileAIStudioApp(
                             StudioTab.HOME -> HomeScreen(
                                 healthInfo = state.healthInfo,
                                 bridgeIdea = state.bridgePersianIdea,
+                                dynamicServers = state.dynamicServers,
+                                isCreatingNotebook = state.isCreatingNotebook,
+                                lastCreatedEditUrl = state.lastCreatedEditUrl,
+                                pendingServerUrlInput = state.pendingServerUrlInput,
+                                isVerifyingServerUrl = state.isVerifyingServerUrl,
                                 textConnectionStatus = state.textConnectionStatus,
                                 imageConnectionStatus = state.imageConnectionStatus,
                                 videoConnectionStatus = state.videoConnectionStatus,
                                 connectionMessage = state.connectionMessage,
-                                onLaunchRemoteModel = viewModel::launchRemoteModel,
-                                onStopRemoteCategory = viewModel::stopRemoteCategory,
+                                onCreateServerNotebook = { model, useGpu ->
+                                    viewModel.createKaggleServerNotebook(model, useGpu) { urlToOpen ->
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(urlToOpen)))
+                                        }
+                                    }
+                                },
+                                onPendingServerUrlChange = viewModel::updatePendingServerUrlInput,
+                                onConfirmRegisterServer = viewModel::registerDynamicServer,
+                                onSelectDynamicServer = viewModel::selectActiveServer,
+                                onRemoveDynamicServer = viewModel::removeDynamicServer,
                                 onBridgeIdeaChange = viewModel::updateBridgeIdea,
                                 onOpenChat = { viewModel.selectTab(StudioTab.CHAT) },
                                 onOpenImage = { viewModel.selectTab(StudioTab.IMAGE) },
@@ -189,6 +204,9 @@ fun MobileAIStudioApp(
                             )
 
                             StudioTab.CHAT -> ChatScreen(
+                                availableTextServers = state.dynamicServers.filter { it.category == GeneratorCategory.TEXT },
+                                selectedTextServerId = state.selectedTextServerId,
+                                onSelectTextServer = viewModel::selectActiveServer,
                                 webSearchEnabled = state.webSearchEnabled,
                                 chatInput = state.chatInput,
                                 messages = state.chatMessages,
