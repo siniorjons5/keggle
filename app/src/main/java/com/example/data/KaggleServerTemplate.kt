@@ -284,6 +284,23 @@ display(HTML(f'''
         val computeLabel = if (useGpu) "GPU" else "CPU"
         val copyUiSnippet = buildCopyCardSnippet(effectiveDisplayName, computeLabel)
 
+        val memoryExtractHelper = """
+def parse_extracted_memory(raw_output: str, fallback_text: str) -> dict:
+    cleaned = re.sub(r"```json\s*|```", "", raw_output).strip()
+    m = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+    if m:
+        try:
+            data = json.loads(m.group(0))
+            cat = str(data.get("category", "rules")).strip().lower()
+            if cat not in ("personal", "skills", "rules", "projects"):
+                cat = "rules"
+            fact = str(data.get("edited_fact", fallback_text)).strip()
+            return {"category": cat, "edited_fact": fact or fallback_text}
+        except Exception:
+            pass
+    return {"category": "rules", "edited_fact": fallback_text}
+""".trimIndent()
+
         if (isCpuGguf) {
             val ggufResolveBlock = if (loadSource == ModelLoadSource.HUGGINGFACE_DOWNLOAD) {
                 """
@@ -341,7 +358,7 @@ subprocess.run([
 # استودیو هوشمند همراه (Mobile AI Studio) - Kaggle GGUF Server
 # مدل: $effectiveDisplayName ($computeLabel)
 # ============================================================
-import os, sys, time, threading, subprocess, re
+import os, sys, time, threading, subprocess, re, json
 from typing import Optional, List
 
 $llamaInstallCmd
@@ -386,6 +403,8 @@ def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, di
     reply = res["choices"][0]["message"]["content"] or ""
     return re.sub(r"<think>.*?(?:</think>|$)", "", reply, flags=re.DOTALL).strip()
 
+$memoryExtractHelper
+
 app = FastAPI(title="Mobile AI Studio Text Backend")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
@@ -402,6 +421,9 @@ class ChatRequest(BaseModel):
 class TranslateRequest(BaseModel):
     prompt: str
     target: str = "flux_generate"
+
+class ExtractMemoryRequest(BaseModel):
+    text: str
 
 @app.get("/health")
 def health():
@@ -440,6 +462,28 @@ def chat(req: ChatRequest):
         top_p=req.top_p
     )
     return {"reply": reply, "web_search_used": req.web_search, "sources": sources}
+
+@app.post("/extract-memory")
+def extract_memory(req: ExtractMemoryRequest):
+    sys_prompt = (
+        "You are a memory organizer assistant. Analyze the user's Persian input, clean and summarize it into a concise, "
+        "grammatically clear Persian fact, and classify it into ONE of these exact categories:\n"
+        "- personal: user's name, job, location, family, age, personal identity.\n"
+        "- skills: programming languages, software tools, expertise, technologies.\n"
+        "- rules: preferences for how the AI should respond (tone, language, brevity, formatting).\n"
+        "- projects: ongoing projects, apps, research, or active tasks.\n"
+        "Output ONLY valid JSON in this exact schema with no extra text:\n"
+        '{"category": "personal|skills|rules|projects", "edited_fact": "متن ویرایش‌شده به فارسی"}'
+    )
+    raw_res = generate_llm(
+        sys_prompt,
+        req.text,
+        max_tokens=220,
+        disable_thinking=True,
+        temperature=0.2,
+        top_p=0.9
+    )
+    return parse_extracted_memory(raw_res, req.text.strip())
 
 @app.post("/translate-prompt")
 def translate_prompt(req: TranslateRequest):
@@ -646,7 +690,7 @@ def get_media_pipe():
 # استودیو هوشمند همراه (Mobile AI Studio) - Kaggle Dedicated Server
 # مدل اختصاصی: $effectiveDisplayName ($computeLabel)
 # ============================================================
-import os, sys, uuid, time, threading, subprocess, re, gc
+import os, sys, uuid, time, threading, subprocess, re, gc, json
 
 os.makedirs("/kaggle/working/tmp_sys", exist_ok=True)
 os.environ["TMPDIR"] = "/kaggle/working/tmp_sys"
@@ -672,6 +716,8 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 $sourceDiscoveryBlock
 $modelLoaderSection
 
+$memoryExtractHelper
+
 app = FastAPI(title="Mobile AI Studio Backend")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 JOBS = {}
@@ -689,6 +735,9 @@ class ChatRequest(BaseModel):
 class TranslateRequest(BaseModel):
     prompt: str
     target: str = "flux_generate"
+
+class ExtractMemoryRequest(BaseModel):
+    text: str
 
 @app.get("/health")
 def health():
@@ -729,6 +778,30 @@ def chat(req: ChatRequest):
         top_p=req.top_p
     )
     return {"reply": reply, "web_search_used": req.web_search, "sources": sources}
+
+@app.post("/extract-memory")
+def extract_memory(req: ExtractMemoryRequest):
+    if llm_model is None:
+        return {"category": "rules", "edited_fact": req.text.strip()}
+    sys_prompt = (
+        "You are a memory organizer assistant. Analyze the user's Persian input, clean and summarize it into a concise, "
+        "grammatically clear Persian fact, and classify it into ONE of these exact categories:\n"
+        "- personal: user's name, job, location, family, age, personal identity.\n"
+        "- skills: programming languages, software tools, expertise, technologies.\n"
+        "- rules: preferences for how the AI should respond (tone, language, brevity, formatting).\n"
+        "- projects: ongoing projects, apps, research, or active tasks.\n"
+        "Output ONLY valid JSON in this exact schema with no extra text:\n"
+        '{"category": "personal|skills|rules|projects", "edited_fact": "متن ویرایش‌شده به فارسی"}'
+    )
+    raw_res = generate_llm(
+        sys_prompt,
+        req.text,
+        max_tokens=220,
+        disable_thinking=True,
+        temperature=0.2,
+        top_p=0.9
+    )
+    return parse_extracted_memory(raw_res, req.text.strip())
 
 @app.post("/translate-prompt")
 def translate_prompt(req: TranslateRequest):
