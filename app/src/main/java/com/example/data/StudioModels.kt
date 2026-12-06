@@ -14,6 +14,11 @@ enum class ConnectionStatus {
     CONNECTED
 }
 
+enum class ModelLoadSource {
+    HUGGINGFACE_DOWNLOAD,
+    KAGGLE_PRIVATE
+}
+
 enum class ImageSubTab {
     GENERATE,
     EDIT
@@ -44,7 +49,7 @@ data class DynamicServer(
     fun getBadgeTitle(): String {
         val hw = if (useGpu) "GPU" else "CPU"
         val shortName = modelName.substringAfter("|").substringBefore("(").trim()
-        return "سرور $serverNumber + $shortName +$hw"
+        return "$shortName +$hw"
     }
 }
 
@@ -112,9 +117,7 @@ data class StudioUiState(
     val selectedImageServerId: String? = null,
     val selectedVideoServerId: String? = null,
 
-    // وضعیت ساخت نوت‌بوک و ثبت آدرس جدید
-    val isCreatingNotebook: Boolean = false,
-    val lastCreatedEditUrl: String? = null,
+    // وضعیت ثبت آدرس جدید
     val pendingServerUrlInput: String = "",
     val isVerifyingServerUrl: Boolean = false,
 
