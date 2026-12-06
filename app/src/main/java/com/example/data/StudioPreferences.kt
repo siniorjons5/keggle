@@ -166,9 +166,15 @@ class StudioPreferences(context: Context) {
     }
 
     fun saveGeminiSettings(s: GeminiSettings) {
+        val cleanedKeys = s.resolvedKeys()
+        val safeIndex = if (cleanedKeys.isEmpty()) 0 else s.activeKeyIndex.coerceIn(0, cleanedKeys.lastIndex)
+        val activeKey = cleanedKeys.getOrElse(safeIndex) { "" }
+
         prefs.edit()
             .putBoolean("gemini_enabled", s.enabled)
-            .putString("gemini_api_key", s.apiKey)
+            .putString("gemini_api_key", activeKey)
+            .putString("gemini_api_keys_list", JSONArray(cleanedKeys).toString())
+            .putInt("gemini_active_key_index", safeIndex)
             .putString("gemini_model_name", s.modelName)
             .putString("gemini_fetched_models", JSONArray(s.fetchedModels).toString())
             .putInt("gemini_rpm_limit", s.maxRequestsPerMinute)
@@ -188,9 +194,26 @@ class StudioPreferences(context: Context) {
             List(arr.length()) { arr.getString(it) }
         }.getOrDefault(emptyList())
 
+        val legacySingleKey = (prefs.getString("gemini_api_key", "") ?: "").trim()
+        val rawKeysList = prefs.getString("gemini_api_keys_list", null)
+        val parsedKeys = if (rawKeysList != null) {
+            runCatching {
+                val arr = JSONArray(rawKeysList)
+                List(arr.length()) { arr.getString(it).trim() }.filter { it.isNotBlank() }.distinct()
+            }.getOrDefault(emptyList())
+        } else {
+            if (legacySingleKey.isNotBlank()) listOf(legacySingleKey) else emptyList()
+        }
+
+        val savedIdx = prefs.getInt("gemini_active_key_index", 0)
+        val safeIdx = if (parsedKeys.isEmpty()) 0 else savedIdx.coerceIn(0, parsedKeys.lastIndex)
+        val currentKey = parsedKeys.getOrElse(safeIdx) { legacySingleKey }
+
         return GeminiSettings(
             enabled = prefs.getBoolean("gemini_enabled", false),
-            apiKey = prefs.getString("gemini_api_key", "") ?: "",
+            apiKey = currentKey,
+            apiKeys = parsedKeys,
+            activeKeyIndex = safeIdx,
             modelName = prefs.getString("gemini_model_name", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite",
             fetchedModels = models,
             maxRequestsPerMinute = prefs.getInt("gemini_rpm_limit", 10),
