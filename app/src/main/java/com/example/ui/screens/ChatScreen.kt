@@ -1,56 +1,38 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Brush
-import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.FolderSpecial
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.MovieCreation
-import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -59,179 +41,103 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.AiModelSpec
-import com.example.data.ConnectionStatus
+import com.example.data.ChatMessage
 import com.example.data.DynamicServer
-import com.example.data.GeneratorCategory
-import com.example.data.HealthInfo
-import com.example.data.KaggleServerTemplate
 import com.example.ui.components.StudioBadge
-import com.example.ui.components.StudioCard
-import com.example.ui.theme.StudioAmber
+import com.example.ui.components.StudioErrorBanner
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.StudioBg
 import com.example.ui.theme.StudioBlue
+import com.example.ui.theme.StudioBlueContainer
 import com.example.ui.theme.StudioBorder
 import com.example.ui.theme.StudioEmerald
-import com.example.ui.theme.StudioPurple
 import com.example.ui.theme.StudioSurface
+import com.example.ui.theme.StudioSurfaceElevated
 import com.example.ui.theme.StudioSurfaceInput
 import com.example.ui.theme.StudioTextPrimary
 import com.example.ui.theme.StudioTextSecondary
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(
-    healthInfo: HealthInfo,
-    bridgeIdea: String,
-    dynamicServers: List<DynamicServer>,
-    isCreatingNotebook: Boolean,
-    lastCreatedEditUrl: String?,
-    pendingServerUrlInput: String,
-    isVerifyingServerUrl: Boolean,
-    textConnectionStatus: ConnectionStatus,
-    imageConnectionStatus: ConnectionStatus,
-    videoConnectionStatus: ConnectionStatus,
-    connectionMessage: String?,
-    onCreateServerNotebook: (AiModelSpec, Boolean) -> Unit,
-    onPendingServerUrlChange: (String) -> Unit,
-    onConfirmRegisterServer: (AiModelSpec, Boolean, String) -> Unit,
-    onSelectDynamicServer: (DynamicServer) -> Unit,
-    onRemoveDynamicServer: (String) -> Unit,
-    onBridgeIdeaChange: (String) -> Unit,
-    onOpenChat: () -> Unit,
-    onOpenImage: () -> Unit,
-    onOpenVideo: () -> Unit,
-    onOpenRecovery: () -> Unit,
-    onSendBridgeToImage: () -> Unit,
-    onSendBridgeToVideo: () -> Unit,
+fun ChatScreen(
+    availableTextServers: List<DynamicServer>,
+    selectedTextServerId: String?,
+    onSelectTextServer: (DynamicServer) -> Unit,
+    webSearchEnabled: Boolean,
+    chatInput: String,
+    messages: List<ChatMessage>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onToggleWebSearch: (Boolean) -> Unit,
+    onChatInputChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onClearChat: () -> Unit,
+    onCopyText: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
+    val listState = rememberLazyListState()
 
-    var selectedCategory by remember { mutableStateOf(GeneratorCategory.TEXT) }
-    val modelsInCategory = remember(selectedCategory) {
-        KaggleServerTemplate.ALL_MODELS.filter { it.category == selectedCategory }
-    }
-    var selectedModel by remember(selectedCategory) {
-        mutableStateOf(modelsInCategory.first())
-    }
-    var useGpu by remember { mutableStateOf(false) }
-
-    // قفل کردن گرافیک روی روشن برای عکس و ویدئو
-    LaunchedEffect(selectedCategory, selectedModel) {
-        useGpu = when (selectedCategory) {
-            GeneratorCategory.IMAGE, GeneratorCategory.VIDEO -> true
-            GeneratorCategory.TEXT -> !selectedModel.isCpuOnly
+    LaunchedEffect(messages.size, isLoading) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size - 1)
         }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Hero Banner Card
-        item {
-            Surface(
+        // نوار انتخاب سریع سرورهای متنی فعال بالای صفحه چت
+        if (availableTextServers.isNotEmpty()) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("home_hero_banner"),
-                shape = RoundedCornerShape(22.dp),
-                color = StudioSurface,
-                border = BorderStroke(
-                    1.dp,
-                    Brush.linearGradient(
-                        colors = listOf(
-                            StudioBlue.copy(alpha = 0.65f),
-                            StudioPurple.copy(alpha = 0.45f),
-                            StudioEmerald.copy(alpha = 0.5f)
-                        )
-                    )
-                )
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_hero_studio_1796331295890),
-                        contentDescription = stringResource(R.string.cd_hero_bg),
-                        contentScale = ContentScale.Crop,
-                        alpha = 0.45f,
-                        modifier = Modifier.matchParentSize()
-                    )
-                    Box(
+                availableTextServers.forEach { srv ->
+                    val isSelected = srv.id == selectedTextServerId ||
+                        (selectedTextServerId == null && srv == availableTextServers.last())
+                    Surface(
                         modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        StudioBg.copy(alpha = 0.92f),
-                                        StudioSurface.copy(alpha = 0.78f),
-                                        StudioBlue.copy(alpha = 0.22f)
-                                    )
-                                )
-                            )
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelectTextServer(srv) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) StudioEmerald.copy(alpha = 0.20f) else StudioSurface,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) StudioEmerald else StudioBorder
+                        )
                     ) {
-                        Text(
-                            text = stringResource(R.string.hero_title),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = StudioTextPrimary
-                        )
-                        Text(
-                            text = stringResource(R.string.hero_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = StudioTextSecondary
-                        )
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            StudioBadge(
-                                text = healthInfo.vramText.ifBlank { stringResource(R.string.badge_vram) },
-                                accentColor = StudioBlue,
-                                icon = Icons.Rounded.Memory,
-                                isMono = true
+                            Icon(
+                                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Dns,
+                                contentDescription = null,
+                                tint = if (isSelected) StudioEmerald else StudioTextSecondary,
+                                modifier = Modifier.size(16.dp)
                             )
-                            StudioBadge(
-                                text = healthInfo.ramText.ifBlank { stringResource(R.string.badge_ram) },
-                                accentColor = StudioPurple,
-                                icon = Icons.Rounded.SdStorage,
-                                isMono = true
-                            )
-                            StudioBadge(
-                                text = stringResource(R.string.badge_web_search),
-                                accentColor = StudioEmerald,
-                                icon = Icons.Rounded.Public
+                            Text(
+                                text = srv.getBadgeTitle(),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (isSelected) StudioTextPrimary else StudioTextSecondary
                             )
                         }
                     }
@@ -239,321 +145,178 @@ fun HomeScreen(
             }
         }
 
-        // 2. بخش ایجاد سرور جدید و لیست سرورهای داینامیک فعال
-        item {
-            StudioCard(
-                borderColor = StudioEmerald.copy(alpha = 0.55f)
+        // Live Web Search Toggle Header Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = StudioSurface,
+            border = BorderStroke(
+                1.dp,
+                if (webSearchEnabled) StudioBlue.copy(alpha = 0.55f) else StudioBorder
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(StudioEmerald.copy(alpha = 0.18f)),
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(
+                                if (webSearchEnabled) StudioBlue.copy(alpha = 0.18f)
+                                else StudioSurfaceElevated
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Terminal,
+                            imageVector = Icons.Rounded.Public,
                             contentDescription = null,
-                            tint = StudioEmerald,
+                            tint = if (webSearchEnabled) StudioBlue else StudioTextSecondary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column {
                         Text(
-                            text = "ایجاد و مدیریت سرورهای هوشمند",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            text = "🌐 ${stringResource(R.string.chat_web_search_toggle)}",
+                            style = MaterialTheme.typography.titleSmall,
                             color = StudioTextPrimary
                         )
                         Text(
-                            text = "مدل را انتخاب کنید، نوت‌بوک بسازید و آدرس کپی‌شده را ثبت کنید",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = StudioTextSecondary
+                            text = stringResource(
+                                if (webSearchEnabled) R.string.chat_web_search_active
+                                else R.string.chat_web_search_inactive
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (webSearchEnabled) StudioEmerald else StudioTextSecondary
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // انتخاب دسته سرور (متن / عکس / ویدئو)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val tabs = listOf(
-                        Triple(GeneratorCategory.TEXT, "متن", textConnectionStatus),
-                        Triple(GeneratorCategory.IMAGE, "عکس", imageConnectionStatus),
-                        Triple(GeneratorCategory.VIDEO, "ویدئو", videoConnectionStatus)
-                    )
-                    tabs.forEach { (cat, label, status) ->
-                        val isSelected = selectedCategory == cat
-                        val color = when (cat) {
-                            GeneratorCategory.TEXT -> StudioBlue
-                            GeneratorCategory.IMAGE -> StudioEmerald
-                            GeneratorCategory.VIDEO -> StudioPurple
-                        }
-                        val statusDot = if (status == ConnectionStatus.CONNECTED) "🟢 " else ""
-
-                        Surface(
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (messages.isNotEmpty()) {
+                        IconButton(
+                            onClick = onClearChat,
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { selectedCategory = cat },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) color.copy(alpha = 0.22f) else StudioSurfaceInput,
-                            border = BorderStroke(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) color else StudioBorder
-                            )
+                                .size(42.dp)
+                                .testTag("chat_clear_button")
                         ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "$statusDot$label",
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = if (isSelected) color else StudioTextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // لیست مدل‌های این دسته
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    modelsInCategory.forEach { model ->
-                        val isSelected = selectedModel.id == model.id
-                        val accentColor = when (selectedCategory) {
-                            GeneratorCategory.TEXT -> StudioBlue
-                            GeneratorCategory.IMAGE -> StudioEmerald
-                            GeneratorCategory.VIDEO -> StudioPurple
-                        }
-                        ModelSpecSelectionCard(
-                            model = model,
-                            isSelected = isSelected,
-                            accentColor = accentColor,
-                            onSelect = { selectedModel = model }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // سوئیچ گرافیک (روشن / خاموش) - قفل روی روشن برای عکس و ویدئو
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = StudioSurfaceInput,
-                    border = BorderStroke(1.dp, if (useGpu) StudioEmerald.copy(alpha = 0.5f) else StudioBorder)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (useGpu) "⚡ گرافیک روشن (GPU T4 x2)" else "🧊 گرافیک خاموش (CPU رایگان)",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (useGpu) StudioEmerald else StudioTextPrimary
-                            )
-                            Text(
-                                text = if (selectedCategory != GeneratorCategory.TEXT) {
-                                    "برای بخش عکس و ویدئو گرافیک به صورت پیش‌فرض روشن است"
-                                } else {
-                                    "برای متن می‌توانید بین CPU رایگان یا GPU انتخاب کنید"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StudioTextSecondary
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = stringResource(R.string.chat_clear_cd),
+                                tint = StudioTextSecondary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        Switch(
-                            checked = useGpu,
-                            enabled = (selectedCategory == GeneratorCategory.TEXT),
-                            onCheckedChange = { useGpu = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = StudioEmerald
-                            )
-                        )
                     }
+                    Switch(
+                        checked = webSearchEnabled,
+                        onCheckedChange = onToggleWebSearch,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = StudioBlue,
+                            uncheckedThumbColor = StudioTextSecondary,
+                            uncheckedTrackColor = StudioSurfaceInput,
+                            uncheckedBorderColor = StudioBorder
+                        ),
+                        modifier = Modifier.testTag("web_search_switch")
+                    )
                 }
+            }
+        }
 
-                Spacer(modifier = Modifier.height(12.dp))
+        if (!errorMessage.isNullOrBlank()) {
+            StudioErrorBanner(message = errorMessage)
+        }
 
-                // دکمه ۱: ایجاد سرور (ساخت نوت‌بوک در کگل)
-                Button(
-                    onClick = { onCreateServerNotebook(selectedModel, useGpu) },
-                    enabled = !isCreatingNotebook,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = StudioEmerald,
-                        contentColor = Color(0xFF042018)
-                    ),
-                    shape = RoundedCornerShape(12.dp),
+        // Message History Bubble View
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            if (messages.isEmpty() && !isLoading) {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
+                        .align(Alignment.Center)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (isCreatingNotebook) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF042018))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("در حال ایجاد نوت‌بوک روی کگل...", fontWeight = FontWeight.Bold)
-                    } else {
-                        Icon(Icons.Rounded.AddCircleOutline, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("ایجاد سرور (ساخت نوت‌بوک کگل)", fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                if (!lastCreatedEditUrl.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lastCreatedEditUrl)))
-                            }
-                        },
-                        border = BorderStroke(1.dp, StudioEmerald),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        modifier = Modifier
+                            .size(62.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(StudioBlue.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = StudioEmerald, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("باز کردن مجدد نوت‌بوک ساخته‌شده در کگل", color = StudioEmerald)
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = StudioBlue,
+                            modifier = Modifier.size(30.dp)
+                        )
                     }
-                }
-
-                if (!connectionMessage.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = connectionMessage,
+                        text = stringResource(R.string.chat_empty_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = StudioTextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = stringResource(R.string.chat_empty_subtitle),
                         style = MaterialTheme.typography.bodySmall,
-                        color = StudioAmber
+                        color = StudioTextSecondary,
+                        textAlign = TextAlign.Center
                     )
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // کادر وارد کردن آدرس کپی‌شده از کگل و دکمه تأیید برای ساخت کارت سرور
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedTextField(
-                        value = pendingServerUrlInput,
-                        onValueChange = onPendingServerUrlChange,
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                text = "آدرس https://....trycloudflare.com را اینجا بچسبانید",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StudioTextSecondary.copy(alpha = 0.7f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = StudioTextPrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = StudioSurfaceInput,
-                            unfocusedContainerColor = StudioSurfaceInput,
-                            focusedBorderColor = StudioBlue,
-                            unfocusedBorderColor = StudioBorder
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Button(
-                        onClick = { onConfirmRegisterServer(selectedModel, useGpu, pendingServerUrlInput) },
-                        enabled = !isVerifyingServerUrl && pendingServerUrlInput.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioBlue,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.height(52.dp)
-                    ) {
-                        if (isVerifyingServerUrl) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                        } else {
-                            Text("تأیید", fontWeight = FontWeight.Bold)
-                        }
+                    items(messages, key = { it.id }) { msg ->
+                        ChatBubbleItem(
+                            message = msg,
+                            onCopy = { onCopyText(msg.text) }
+                        )
                     }
-                }
 
-                // نمایش لیست داینامیک سرورهای ثبت‌شده
-                if (dynamicServers.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = "سرورهای ثبت‌شده شما (${dynamicServers.size}):",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = StudioTextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        dynamicServers.forEach { srv ->
-                            val badgeColor = when (srv.category) {
-                                GeneratorCategory.TEXT -> StudioBlue
-                                GeneratorCategory.IMAGE -> StudioEmerald
-                                GeneratorCategory.VIDEO -> StudioPurple
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onSelectDynamicServer(srv) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = badgeColor.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f))
+                    if (isLoading) {
+                        item(key = "typing_indicator") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = StudioSurface,
+                                    border = BorderStroke(1.dp, StudioBorder)
                                 ) {
                                     Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.weight(1f)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Icon(Icons.Rounded.Dns, contentDescription = null, tint = badgeColor, modifier = Modifier.size(18.dp))
-                                        Column {
-                                            Text(
-                                                text = srv.getBadgeTitle(),
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = StudioTextPrimary
-                                            )
-                                            Text(
-                                                text = srv.url,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = StudioTextSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = { onRemoveDynamicServer(srv.id) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = "حذف سرور",
-                                            tint = StudioTextSecondary,
-                                            modifier = Modifier.size(18.dp)
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(15.dp),
+                                            strokeWidth = 2.dp,
+                                            color = StudioBlue
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.chat_typing),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = StudioTextSecondary
                                         )
                                     }
                                 }
@@ -561,125 +324,31 @@ fun HomeScreen(
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // دکمه کپی کد پشتیبان
-                OutlinedButton(
-                    onClick = {
-                        val codeToCopy = KaggleServerTemplate.buildPythonScript(selectedModel, useGpu)
-                        clipboardManager.setText(AnnotatedString(codeToCopy))
-                        Toast.makeText(context, "کد پایتون در کلیپ‌بورد کپی شد", Toast.LENGTH_SHORT).show()
-                    },
-                    border = BorderStroke(1.dp, StudioBorder),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = StudioTextSecondary, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("کپی دستی کد پایتون (پشتیبان)", style = MaterialTheme.typography.labelMedium, color = StudioTextSecondary)
-                }
             }
         }
 
-        // 3. 2x2 Quick-Launch Module Grid
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ModuleCard(
-                        title = stringResource(R.string.module_chat_title),
-                        description = stringResource(R.string.module_chat_desc),
-                        icon = Icons.Rounded.ChatBubble,
-                        accent = StudioBlue,
-                        onClick = onOpenChat,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("module_card_chat")
-                    )
-                    ModuleCard(
-                        title = stringResource(R.string.module_image_title),
-                        description = stringResource(R.string.module_image_desc),
-                        icon = Icons.Rounded.Brush,
-                        accent = StudioEmerald,
-                        onClick = onOpenImage,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("module_card_image")
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ModuleCard(
-                        title = stringResource(R.string.module_video_title),
-                        description = stringResource(R.string.module_video_desc),
-                        icon = Icons.Rounded.MovieCreation,
-                        accent = StudioPurple,
-                        onClick = onOpenVideo,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("module_card_video")
-                    )
-                    ModuleCard(
-                        title = stringResource(R.string.module_recovery_title),
-                        description = stringResource(R.string.module_recovery_desc),
-                        icon = Icons.Rounded.FolderSpecial,
-                        accent = StudioAmber,
-                        onClick = onOpenRecovery,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("module_card_recovery")
-                    )
-                }
-            }
-        }
-
-        // 4. Quick Persian Prompt Bridge
-        item {
-            StudioCard(
-                borderColor = StudioBlue.copy(alpha = 0.42f)
+        // Bottom Chat Input Bar
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = StudioSurface,
+            border = BorderStroke(1.dp, StudioBorder)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(StudioBlue.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = StudioBlue,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.bridge_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = StudioTextPrimary
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
                 OutlinedTextField(
-                    value = bridgeIdea,
-                    onValueChange = onBridgeIdeaChange,
-                    minLines = 3,
-                    maxLines = 5,
+                    value = chatInput,
+                    onValueChange = onChatInputChange,
+                    maxLines = 4,
                     placeholder = {
                         Text(
-                            text = stringResource(R.string.bridge_hint),
-                            style = MaterialTheme.typography.bodySmall,
+                            text = stringResource(R.string.chat_input_placeholder),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = StudioTextSecondary.copy(alpha = 0.7f)
                         )
                     },
@@ -689,218 +358,132 @@ fun HomeScreen(
                         focusedContainerColor = StudioSurfaceInput,
                         unfocusedContainerColor = StudioSurfaceInput,
                         focusedBorderColor = StudioBlue,
-                        unfocusedBorderColor = StudioBorder,
+                        unfocusedBorderColor = Color.Transparent,
                         cursorColor = StudioBlue
                     ),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("bridge_persian_input")
+                        .weight(1f)
+                        .testTag("chat_message_input")
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = onSendBridgeToImage,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioEmerald,
-                            contentColor = Color(0xFF042018)
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("bridge_send_image_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.bridge_send_image),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Button(
-                        onClick = onSendBridgeToVideo,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioPurple,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("bridge_send_video_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Videocam,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.bridge_send_video),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ModelSpecSelectionCard(
-    model: AiModelSpec,
-    isSelected: Boolean,
-    accentColor: Color,
-    onSelect: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onSelect),
-        shape = RoundedCornerShape(14.dp),
-        color = if (isSelected) accentColor.copy(alpha = 0.14f) else StudioSurfaceInput,
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) accentColor else StudioBorder
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = null,
-                    tint = if (isSelected) accentColor else StudioTextSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = model.name,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = StudioTextPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = accentColor.copy(alpha = 0.18f)
-                ) {
-                    Text(
-                        text = "⚡ ${model.paramsBillion}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = accentColor,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = StudioBg.copy(alpha = 0.7f)
-                ) {
-                    Text(
-                        text = "💾 ${model.sizeInfo}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = StudioTextSecondary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModuleCard(
-    title: String,
-    description: String,
-    icon: ImageVector,
-    accent: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .height(142.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = StudioSurface,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.32f))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.12f),
-                            Color.Transparent
-                        )
-                    )
-                )
-                .padding(14.dp)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Box(
+                val canSend = chatInput.isNotBlank() && !isLoading
+                IconButton(
+                    onClick = onSend,
+                    enabled = canSend,
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(accent.copy(alpha = 0.18f))
-                        .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(13.dp)),
-                    contentAlignment = Alignment.Center
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (canSend) StudioBlue else StudioSurfaceElevated)
+                        .testTag("chat_send_button")
                 ) {
                     Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = accent,
-                        modifier = Modifier.size(22.dp)
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = stringResource(R.string.chat_send_cd),
+                        tint = if (canSend) Color.White else StudioTextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatBubbleItem(
+    message: ChatMessage,
+    onCopy: () -> Unit
+) {
+    val alignment = if (message.isUser) Arrangement.Start else Arrangement.End
+    val bubbleShape = if (message.isUser) {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 6.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+    } else {
+        RoundedCornerShape(topStart = 6.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+    }
+    val bubbleColor = if (message.isUser) StudioBlueContainer else StudioSurface
+    val borderColor = if (message.isUser) StudioBlue.copy(alpha = 0.55f) else StudioBorder
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = alignment
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 360.dp),
+            shape = bubbleShape,
+            color = bubbleColor,
+            border = BorderStroke(1.dp, borderColor)
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!message.isUser && message.webSearchUsed) {
+                    StudioBadge(
+                        text = stringResource(R.string.chat_web_badge),
+                        accentColor = StudioEmerald,
+                        icon = Icons.Rounded.Language
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = StudioTextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = StudioTextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Text(
+                    text = message.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = StudioTextPrimary
+                )
+
+                if (!message.isUser && message.sources.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(StudioBg.copy(alpha = 0.65f))
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        message.sources.take(4).forEach { src ->
+                            Text(
+                                text = "• $src",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily
+                                ),
+                                color = StudioBlue,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                if (!message.isUser) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Surface(
+                            onClick = onCopy,
+                            shape = RoundedCornerShape(10.dp),
+                            color = StudioSurfaceElevated,
+                            border = BorderStroke(1.dp, StudioBorder),
+                            modifier = Modifier.testTag("chat_copy_response_${message.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = stringResource(R.string.chat_copy_cd),
+                                    tint = StudioTextSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.chat_copy_cd),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = StudioTextSecondary
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
