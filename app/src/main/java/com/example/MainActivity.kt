@@ -159,12 +159,13 @@ fun MobileAIStudioApp(
                     }
                 }
             ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .imePadding()
-                ) {
+              Box(
+    modifier = Modifier
+        .fillMaxSize()
+        .padding(innerPadding)
+        .consumeWindowInsets(innerPadding)
+        .imePadding()
+) {
                     Crossfade(
                         targetState = state.currentTab,
                         animationSpec = tween(durationMillis = 180),
