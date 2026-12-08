@@ -24,197 +24,262 @@ data class AiModelSpec(
 object KaggleServerTemplate {
 
     val ALL_MODELS: List<AiModelSpec> = listOf(
-        // ==================== بخش ۱A: چت ساده و ترجمه پرامپت (CPU رایگان) ====================
+        // ==================== بخش ۱A: چت و پرامپت پزشکی (CPU رایگان) ====================
         AiModelSpec(
             id = "gemma4_e4b_abliterated_cpu",
-            name = "CPU | Gemma 4 E4B Abliterated",
+            name = "CPU | Gemma 4 E4B Abliterated (سانسور: 0%)",
             repoId = "mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF",
             kaggleSlug = "gemma4-e4b-abliterated-gguf",
             isCpuOnly = true,
             category = GeneratorCategory.TEXT,
             paramsBillion = "۴.۵ میلیاردی GGUF (CPU رایگان)",
-            sizeInfo = "حجم ~3.5 GB | سرعت بالا در دانلود و اجرا",
-            bestFor = "چت روزمره بدون سانسور، پاسخ‌گویی سریع و ترجمه پرامپت بدون مصرف GPU",
+            sizeInfo = "حجم ~3.5 GB | بدون سانسور (0%)",
+            bestFor = "ترجمه پرامپت‌های تخصصی پزشکی و چت آزاد بدون محدودیت و بدون مصرف GPU",
             strengths = "موجود در Hugging Face و Private Models کگل",
             usageNotes = "سهمیه ۳۰ ساعته GPU را مصرف نمی‌کند.",
             pipelineKey = "llm_gguf_cpu"
         ),
         AiModelSpec(
             id = "qwen3_8b_cpu",
-            name = "CPU | Qwen3-8B Abliterated",
+            name = "CPU | Qwen3-8B Abliterated (سانسور: 0%)",
             repoId = "mradermacher/Huihui-Qwen3-8B-abliterated-v2-GGUF",
             kaggleSlug = "qwen3-8b-abliterated-gguf",
             isCpuOnly = true,
             category = GeneratorCategory.TEXT,
             paramsBillion = "۸ میلیاردی GGUF (CPU رایگان)",
-            sizeInfo = "حجم ~5.0 GB | فارسی بسیار روان",
-            bestFor = "چت فارسی روان، جستجوی وب و پرامپت‌نویسی بدون روشن کردن گرافیک",
-            strengths = "درک عالی زبان محاوره‌ای فارسی",
+            sizeInfo = "حجم ~5.0 GB | بدون سانسور (0%)",
+            bestFor = "چت فارسی روان، جستجوی وب و نگارش پرامپت‌های دقیق بالینی بدون GPU",
+            strengths = "درک عالی زبان محاوره‌ای و اصطلاحات فارسی",
             usageNotes = "مناسب مکالمات طولانی بدون مصرف سهمیه گرافیک.",
             pipelineKey = "llm_gguf_cpu"
         ),
         AiModelSpec(
-            id = "gemma4_e4b_cpu",
-            name = "CPU | Gemma 4 E4B Instruct",
-            repoId = "bartowski/google_gemma-4-E4B-it-GGUF",
-            kaggleSlug = "gemma4-e4b-gguf",
-            isCpuOnly = true,
-            category = GeneratorCategory.TEXT,
-            paramsBillion = "۴.۵ میلیاردی GGUF (CPU رایگان)",
-            sizeInfo = "حجم ~3.5 GB | نسخه استاندارد گوگل",
-            bestFor = "پاسخ‌های منظم، دسته‌بندی متن و کارهای عمومی بدون گرافیک",
-            strengths = "نسخه رسمی گوگل با پایداری بالا",
-            usageNotes = "بدون نیاز به GPU.",
-            pipelineKey = "llm_gguf_cpu"
-        ),
-        AiModelSpec(
             id = "llama31_8b_cpu",
-            name = "CPU | Llama-3.1-8B Uncensored",
+            name = "CPU | Llama-3.1-8B Uncensored (سانسور: 0%)",
             repoId = "Orenguteng/Llama-3.1-8B-Lexi-Uncensored-V2-GGUF",
             kaggleSlug = "llama31-8b-uncensored-gguf",
             isCpuOnly = true,
             category = GeneratorCategory.TEXT,
             paramsBillion = "۸ میلیاردی GGUF (CPU رایگان)",
-            sizeInfo = "حجم ~4.9 GB | بدون محدودیت",
-            bestFor = "نویسندگی خلاقانه و مکالمه آزاد روی CPU رایگان",
-            strengths = "بدون سانسور",
+            sizeInfo = "حجم ~4.9 GB | بدون سانسور (0%)",
+            bestFor = "تولید پرامپت‌های انگلیسی بی‌پرده و تشریح دقیق بدون فیلتر اخلاقی",
+            strengths = "کاملاً بدون سانسور (0%)",
             usageNotes = "بدون مصرف سهمیه GPU.",
             pipelineKey = "llm_gguf_cpu"
         ),
         AiModelSpec(
+            id = "gemma4_e4b_cpu",
+            name = "CPU | Gemma 4 E4B Instruct (سانسور: 100%)",
+            repoId = "bartowski/google_gemma-4-E4B-it-GGUF",
+            kaggleSlug = "gemma4-e4b-gguf",
+            isCpuOnly = true,
+            category = GeneratorCategory.TEXT,
+            paramsBillion = "۴.۵ میلیاردی GGUF (CPU رایگان)",
+            sizeInfo = "حجم ~3.5 GB | نسخه رسمی با سانسور اصلی (100%)",
+            bestFor = "پاسخ‌های منظم، دسته‌بندی متن و کارهای عمومی استاندارد",
+            strengths = "نسخه رسمی گوگل با پایداری بالا",
+            usageNotes = "دارای فیلترهای ایمنی استاندارد گوگل.",
+            pipelineKey = "llm_gguf_cpu"
+        ),
+        AiModelSpec(
             id = "qwen25_3b_cpu",
-            name = "CPU | Qwen2.5-3B Ultra Fast",
+            name = "CPU | Qwen2.5-3B Ultra Fast (سانسور: 85%)",
             repoId = "Qwen/Qwen2.5-3B-Instruct-GGUF",
             kaggleSlug = "qwen25-3b-cpu-gguf",
             isCpuOnly = true,
             category = GeneratorCategory.TEXT,
             paramsBillion = "۳ میلیاردی GGUF (فوق‌سریع)",
             sizeInfo = "حجم ~2.1 GB | سریع‌ترین استارت",
-            bestFor = "سریع‌ترین پاسخ‌گویی متنی روی CPU کگل",
+            bestFor = "ترجمه سریع پرامپت‌های معمولی روی CPU",
             strengths = "سبک‌ترین و سریع‌ترین مدل متنی",
-            usageNotes = "ایده‌آل برای ترجمه آنی پرامپت‌های عکس و ویدئو.",
+            usageNotes = "مدل رسمی Qwen با فیلتر استاندارد.",
             pipelineKey = "llm_gguf_cpu"
         ),
 
-        // ==================== بخش ۱B: کدینگ و استدلال سنگین (GPU T4 x2) ====================
+        // ==================== بخش ۱B: کدینگ و استدلال سنگین (GPU) ====================
         AiModelSpec(
             id = "qwen35_27b",
-            name = "GPU | Qwen3.5-27B Abliterated",
+            name = "GPU | Qwen3.5-27B Abliterated (سانسور: 0%)",
             repoId = "huihui-ai/Huihui-Qwen3.5-27B-abliterated",
             kaggleSlug = "qwen35-27b-abliterated",
             isCpuOnly = false,
             category = GeneratorCategory.TEXT,
             paramsBillion = "۲۷ میلیاردی (GPU T4 x2)",
-            sizeInfo = "مصرف ۱۷ گیگ VRAM (حالت 4-bit)",
-            bestFor = "برنامه‌نویسی پیچیده، معماری نرم‌افزار و پرامپت‌نویسی سینمایی",
-            strengths = "نسل جدید Qwen 3.5 بدون سانسور با قدرت هر دو کارت گرافیک T4",
-            usageNotes = "حتماً شتاب‌دهنده کگل را روی GPU T4 x2 بگذارید.",
+            sizeInfo = "مصرف ۱۷ گیگ VRAM | بدون سانسور (0%)",
+            bestFor = "برنامه‌نویسی پیچیده، تحلیل‌های تخصصی پزشکی و پرامپت‌نویسی سینمایی بدون محدودیت",
+            strengths = "نسل جدید Qwen 3.5 بدون سانسور با قدرت دو کارت گرافیک T4",
+            usageNotes = "شتاب‌دهنده را روی GPU T4 x2 بگذارید.",
             pipelineKey = "llm_qwen35_27b"
         ),
         AiModelSpec(
             id = "mistral_nemo_heretic_12b",
-            name = "GPU | Mistral-Nemo 12B Heretic",
+            name = "GPU | Mistral-Nemo 12B Heretic (سانسور: 0%)",
             repoId = "DavidAU/Mistral-Nemo-2407-12B-Thinking-Claude-Gemini-GPT5.2-Uncensored-HERETIC",
             kaggleSlug = "mistral-nemo-12b-heretic",
             isCpuOnly = false,
             category = GeneratorCategory.TEXT,
-            paramsBillion = "۱۲.۲ میلیاردی (GPU T4 x2)",
-            sizeInfo = "مصرف ۸ گیگ VRAM (حالت 4-bit)",
-            bestFor = "کدنویسی سریع، داستان‌پردازی بی‌پرده و استدلال",
-            strengths = "سرعت بالا روی GPU همراه با قدرت استدلال ترکیبی",
-            usageNotes = "اجرا روی GPU T4 x2.",
+            paramsBillion = "۱۲.۲ میلیاردی (GPU T4)",
+            sizeInfo = "مصرف ۸ گیگ VRAM | بدون سانسور (0%)",
+            bestFor = "کدنویسی سریع، پرامپت‌نویسی بی‌پرده و استدلال بدون سانسور",
+            strengths = "قابل اجرا هم روی Colab T4 و هم Kaggle T4 x2",
+            usageNotes = "بدون سانسور (0%).",
             pipelineKey = "llm_heretic_12b"
         ),
 
-        // ==================== بخش ۲: کار با عکس (GPU T4 x2) ====================
+        // ==================== بخش ۲: کار با عکس - تولید و ویرایش (GPU) ====================
         AiModelSpec(
-            id = "playground_v25_new",
-            name = "Playground v2.5 Aesthetic",
-            repoId = "playgroundai/playground-v2.5-1024px-aesthetic",
-            kaggleSlug = "playground-v25-aesthetic",
+            id = "flux1_dev_full",
+            name = "FLUX.1 [dev] NF4 + Uncensored LoRA (سانسور: 5%)",
+            repoId = "diffusers/FLUX.1-dev-bnb-4bit",
+            kaggleSlug = "flux1-dev-nf4",
             category = GeneratorCategory.IMAGE,
-            paramsBillion = "مدل زیبایی‌شناختی (SDXL)",
-            sizeInfo = "حجم ~6.9 GB | اجرای سریع روی cuda:0",
-            bestFor = "چهره‌های جذاب استودیویی و نورپردازی نرم در زمان کوتاه",
-            strengths = "کیفیت رنگ و نور استودیویی",
-            usageNotes = "Steps: 25-30 و CFG: 3.0.",
-            pipelineKey = "playground_v25_new"
+            paramsBillion = "۱۲ میلیاردی + آداپتور بدون سانسور",
+            sizeInfo = "توزیع بهینه VRAM | تقریباً بدون سانسور (5%)",
+            bestFor = "تصاویر فوق‌واقع‌گرایانه پزشکی، بافت پوست و جراحی با اتصال خودکار LoRA بدون سانسور",
+            strengths = "بهترین گزینه برای رندرهای بالینی بی‌پرده با بالاترین دقت آناتومیک",
+            usageNotes = "Steps: 22-28 و CFG: 3.5 | در کگل LoRA بدون سانسور خودکار متصل می‌شود.",
+            pipelineKey = "flux1_dev_full"
+        ),
+        AiModelSpec(
+            id = "realvis_xl_v5",
+            name = "RealVisXL V5.0 Realism (سانسور: 15%)",
+            repoId = "SG161222/RealVisXL_V5.0",
+            kaggleSlug = "realvis-xl-v5",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "معماری SDXL + VAE اصلاح‌شده",
+            sizeInfo = "حجم ~6.9 GB | پایدارترین مدل رئال (سانسور: 15%)",
+            bestFor = "عکس‌های مستند پزشکی، پرسنل درمان، بافت طبیعی پوست و تجهیزات بیمارستانی بدون کرش RAM",
+            strengths = "مجهز به سمپلر DPM++ 2M SDE Karras و sdxl-vae-fp16-fix",
+            usageNotes = "Steps: 30-32 و CFG: 4.5 | بسیار پایدار در Colab و Kaggle.",
+            pipelineKey = "realvis_xl_v5"
+        ),
+        AiModelSpec(
+            id = "juggernaut_xl_v9",
+            name = "Juggernaut XL v9 (سانسور: 20%)",
+            repoId = "RunDiffusion/Juggernaut-XL-v9",
+            kaggleSlug = "juggernaut-xl-v9",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "معماری SDXL + VAE اصلاح‌شده",
+            sizeInfo = "حجم ~6.9 GB | سانسور پایین (20%)",
+            bestFor = "ضایعات پوستی، پانسمان، پرتره پرستار و نورپردازی طبیعی بیمارستانی",
+            strengths = "جزئیات بالای بافت و رنگ طبیعی با مصرف کم حافظه",
+            usageNotes = "Steps: 26 و CFG: 5.0.",
+            pipelineKey = "juggernaut_xl_v9"
+        ),
+        AiModelSpec(
+            id = "epicrealism_xl",
+            name = "epiCRealism XL (سانسور: 20%)",
+            repoId = "stablediffusionapi/epicrealism-xl",
+            kaggleSlug = "epicrealism-xl",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "معماری SDXL واقع‌گرا",
+            sizeInfo = "حجم ~6.9 GB | سانسور پایین (20%)",
+            bestFor = "عکاسی ماکرو و مستند از بافت بدن و چهره واقعی بدون حالت پلاستیکی",
+            strengths = "فوکوس ویژه روی بافت واقعی پوست و آناتومی",
+            usageNotes = "Steps: 25 و CFG: 4.5.",
+            pipelineKey = "epicrealism_xl"
+        ),
+        AiModelSpec(
+            id = "omnigen_edit_new",
+            name = "OmniGen v1 Smart Editor (سانسور: 20%)",
+            repoId = "Shitao/OmniGen-v1",
+            kaggleSlug = "omnigen-v1-edit",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "موتور یکپارچه ویرایش دستوری",
+            sizeInfo = "پشتیبانی تا 1024px | سانسور پایین (20%)",
+            bestFor = "ویرایش تصاویر پزشکی و تغییر پوشش یا محیط با دستور متنی و حفظ دقیق جزئیات",
+            strengths = "بدون نیاز به ماسک و بدون فیلتر محدودکننده",
+            usageNotes = "در تب «ویرایش» عکس مرجع را بدهید | Steps: 30-35 و CFG: 2.5.",
+            pipelineKey = "omnigen_edit_new"
+        ),
+        AiModelSpec(
+            id = "flux1_kontext_edit",
+            name = "FLUX.1-Kontext / Img2Img 4-Bit (سانسور: 35%)",
+            repoId = "black-forest-labs/FLUX.1-Kontext-dev",
+            kaggleSlug = "flux-1-kontext-dev-diffusers",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "۱۲ میلیاردی ۴-بیتی (تخصصی ویرایش)",
+            sizeInfo = "کوانتایز NF4 روی T4 x2 | سانسور: 35%",
+            bestFor = "ویرایش حرفه‌ای عکس مرجع و تغییر جزئیات با حفظ ساختار اصلی",
+            strengths = "تشخیص خودکار Kontext یا Img2Img از روی فایل‌های مدل",
+            usageNotes = "برای بهترین نتیجه از فضای شخصی کگل لود کنید | CFG: 2.5.",
+            pipelineKey = "flux1_kontext_edit"
+        ),
+        AiModelSpec(
+            id = "proteus_v04",
+            name = "Proteus V0.4 Detail (سانسور: 25%)",
+            repoId = "dataautogpt3/ProteusV0.4",
+            kaggleSlug = "proteus-v04",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "معماری SDXL ارتقایافته",
+            sizeInfo = "حجم ~6.9 GB | سانسور: 25%",
+            bestFor = "تصاویر آموزشی و آناتومیک با جزئیات ظریف و کنتراست بالا",
+            strengths = "مجهز به سمپلر SDE DPM++ 2M Karras برای افزایش بافت",
+            usageNotes = "حتماً Steps را روی 35 و CFG را روی 5.0 بگذارید.",
+            pipelineKey = "proteus_v04"
+        ),
+        AiModelSpec(
+            id = "kolors_new",
+            name = "Kwai-Kolors 4-Bit NF4 (سانسور: 60%)",
+            repoId = "Kwai-Kolors/Kolors-diffusers",
+            kaggleSlug = "kwai-kolors-fp16",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "کوانتایز ۴-بیتی ChatGLM",
+            sizeInfo = "ضد-کرش VRAM/RAM | سانسور متوسط (60%)",
+            bestFor = "اجرای دقیق پرامپت‌های بسیار طولانی و پرتره‌های استودیویی با کیفیت بالا",
+            strengths = "کوانتایز ۴-بیتی انکودر متنی بدون پر شدن RAM",
+            usageNotes = "Steps: 28 و CFG: 5.0.",
+            pipelineKey = "kolors_new"
         ),
         AiModelSpec(
             id = "sdxl_lightning_new",
-            name = "SDXL-Lightning 4-Step",
+            name = "SDXL-Lightning 4-Step (سانسور: 70%)",
             repoId = "ByteDance/SDXL-Lightning",
             kaggleSlug = "sdxl-lightning-4step",
             category = GeneratorCategory.IMAGE,
             paramsBillion = "نسخه ۴ مرحله‌ای (SDXL)",
-            sizeInfo = "حجم ~12 GB | رندر زیر ۱۰ ثانیه",
-            bestFor = "تولید آنی تصویر در فقط ۴ مرحله",
+            sizeInfo = "رندر زیر ۱۰ ثانیه | سانسور: 70%",
+            bestFor = "پیش‌نمایش سریع ایده‌ها در فقط ۴ مرحله",
             strengths = "سریع‌ترین موتور تولید عکس",
             usageNotes = "Steps را روی 4 و CFG را روی 0.0 بگذارید.",
             pipelineKey = "sdxl_lightning_new"
         ),
         AiModelSpec(
-            id = "omnigen_edit_new",
-            name = "OmniGen v1 Edit",
-            repoId = "Shitao/OmniGen-v1-diffusers",
-            kaggleSlug = "omnigen-v1-edit",
+            id = "playground_v25_new",
+            name = "Playground v2.5 Aesthetic (سانسور: 85%)",
+            repoId = "playgroundai/playground-v2.5-1024px-aesthetic",
+            kaggleSlug = "playground-v25-aesthetic",
             category = GeneratorCategory.IMAGE,
-            paramsBillion = "موتور یکپارچه ویرایش دستوری",
-            sizeInfo = "حجم ~15.5 GB | bfloat16 + Offload",
-            bestFor = "تغییر رنگ لباس، استایل و محیط با دستور متنی و حفظ چهره",
-            strengths = "بدون سانسور و بدون نیاز به ماسک",
-            usageNotes = "در تب «ویرایش» عکس مرجع را بدهید.",
-            pipelineKey = "omnigen_edit_new"
-        ),
-        AiModelSpec(
-            id = "kolors_new",
-            name = "Kwai-Kolors FP16",
-            repoId = "Kwai-Kolors/Kolors-diffusers",
-            kaggleSlug = "kwai-kolors-fp16",
-            category = GeneratorCategory.IMAGE,
-            paramsBillion = "مدل استودیویی (ChatGLM)",
-            sizeInfo = "حجم ~18 GB | اجرای fp16 + Offload",
-            bestFor = "اجرای دقیق پرامپت‌های طولانی و پرتره استودیویی",
-            strengths = "انکودر متنی ChatGLM بدون محدودیت ۷۷ توکن",
-            usageNotes = "Steps: 25 و CFG: 5.0.",
-            pipelineKey = "kolors_new"
-        ),
-        AiModelSpec(
-            id = "flux1_dev_full",
-            name = "FLUX.1 [dev] NF4",
-            repoId = "diffusers/FLUX.1-dev-bnb-4bit",
-            kaggleSlug = "flux1-dev-nf4",
-            category = GeneratorCategory.IMAGE,
-            paramsBillion = "۱۲ میلیاردی مرجع (12B NF4)",
-            sizeInfo = "توزیع روی T4 x2",
-            bestFor = "عکس‌های فوق‌واقع‌گرایانه و بافت طبیعی پوست",
-            strengths = "کیفیت مرجع FLUX.1 dev",
-            usageNotes = "Steps: 20-28 و CFG: 3.5.",
-            pipelineKey = "flux1_dev_full"
+            paramsBillion = "مدل زیبایی‌شناختی (SDXL)",
+            sizeInfo = "حجم ~6.9 GB | سانسور بالا (85%)",
+            bestFor = "تصاویر گرافیکی تمیز، اینفوگرافیک و چهره‌های استودیویی غیرپزشکی",
+            strengths = "کیفیت رنگ و نور استودیویی",
+            usageNotes = "Steps: 25-30 و CFG: 3.0.",
+            pipelineKey = "playground_v25_new"
         ),
 
-        // ==================== بخش ۳: تولید ویدئو (GPU T4 x2) ====================
+        // ==================== بخش ۳: تولید ویدئو (GPU) ====================
         AiModelSpec(
             id = "ltx_video_2b",
-            name = "LTX-Video 2B",
+            name = "LTX-Video 2B (سانسور: 30%)",
             repoId = "Lightricks/LTX-Video",
             kaggleSlug = "ltx-video-2b",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۲ میلیاردی فوق‌سریع (2B)",
-            sizeInfo = "حجم ~7.8 GB | سرعت رندر بالا",
-            bestFor = "تولید سریع ویدئوهای روان از متن یا عکس",
+            sizeInfo = "حجم ~7.8 GB | سانسور پایین (30%)",
+            bestFor = "تولید سریع ویدئوهای آموزشی و متحرک‌سازی تصویر با کمترین محدودیت",
             strengths = "پشتیبانی از متن به ویدئو و عکس به ویدئو",
-            usageNotes = "اجرا روی GPU T4 x2.",
+            usageNotes = "اجرا روی GPU.",
             pipelineKey = "ltx_video_2b"
         ),
         AiModelSpec(
             id = "wan_t2v_1_3b",
-            name = "Wan 2.1 T2V 1.3B",
+            name = "Wan 2.1 T2V 1.3B (سانسور: 50%)",
             repoId = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
             kaggleSlug = "wan21-1-3b-diffusers",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۱.۳ میلیاردی (1.3B)",
-            sizeInfo = "حجم ~8.2 GB | مصرف ~۱۰ گیگ VRAM",
+            sizeInfo = "حجم ~8.2 GB | مصرف ~۱۰ گیگ VRAM | سانسور: 50%",
             bestFor = "ساخت ویدئو از متن با فیزیک طبیعی و حجم سبک",
             strengths = "مخصوص کارت‌های ۱۶ گیگابایتی مثل T4",
             usageNotes = "مدت ۳ تا ۵ ثانیه توصیه می‌شود.",
@@ -222,13 +287,13 @@ object KaggleServerTemplate {
         ),
         AiModelSpec(
             id = "cogvideox_15_i2v",
-            name = "CogVideoX1.5-5B I2V",
+            name = "CogVideoX1.5-5B I2V (سانسور: 65%)",
             repoId = "THUDM/CogVideoX1.5-5B-I2V",
             kaggleSlug = "cogvideox-15-5b-i2v",
             category = GeneratorCategory.VIDEO,
             paramsBillion = "۵ میلیاردی نسل ۱.۵ (5B)",
-            sizeInfo = "بهینه‌سازی Sequential Offload",
-            bestFor = "تبدیل عکس به ویدئو با حفظ بالای جزئیات",
+            sizeInfo = "بهینه‌سازی Sequential Offload | سانسور: 65%",
+            bestFor = "تبدیل عکس به ویدئو با حفظ بالای جزئیات فریم شروع",
             strengths = "کیفیت رنگ و حرکت پایدار",
             usageNotes = "در تب «عکس به ویدئو» فریم شروع را انتخاب کنید.",
             pipelineKey = "cogvideox_15_i2v"
@@ -242,7 +307,7 @@ from IPython.display import display, HTML
 display(HTML(f'''
 <div dir="rtl" style="background:#0f172a;border:2px solid #10b981;border-radius:14px;padding:16px;margin:12px 0;font-family:Tahoma,sans-serif;color:#f8fafc;">
     <div style="font-size:15px;font-weight:bold;color:#34d399;margin-bottom:8px;">
-        🚀 سرور $safeTitle ($computeMode) آماده اتصال است!
+        🚀 سرور {ENV_LABEL} — $safeTitle ($computeMode) روی پورت {PORT} آماده اتصال است!
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#1e293b;padding:10px;border-radius:10px;border:1px solid #334155;">
         <input id="cf_tunnel_url" type="text" value="{tunnel_url}" readonly
@@ -306,7 +371,7 @@ def parse_extracted_memory(raw_output: str, fallback_text: str) -> dict:
                 """
 from huggingface_hub import HfApi, hf_hub_download
 HF_REPO = "$effectiveRepoId"
-print(f"⬇️ در حال جستجو و دانلود سریع GGUF از Hugging Face: {HF_REPO}...")
+print(f"⬇️ در حال جستجو و دانلود سریع GGUF از Hugging Face: {HF_REPO}...", flush=True)
 api = HfApi()
 repo_files = api.list_repo_files(HF_REPO)
 gguf_candidates = [f for f in repo_files if f.lower().endswith(".gguf")]
@@ -314,26 +379,27 @@ if not gguf_candidates:
     raise FileNotFoundError(f"❌ هیچ فایل .gguf در مخزن {HF_REPO} پیدا نشد.")
 preferred = [f for f in gguf_candidates if any(q in f.upper() for q in ["Q4_K_M", "Q4_K_S", "Q5_K_M", "Q4_0"])]
 target_filename = preferred[0] if preferred else gguf_candidates[0]
-print(f"📦 در حال دانلود فایل: {target_filename}")
-GGUF_FILE_PATH = hf_hub_download(repo_id=HF_REPO, filename=target_filename, local_dir="/kaggle/working/hf_models")
+print(f"📦 در حال دانلود فایل: {target_filename}", flush=True)
+GGUF_FILE_PATH = hf_hub_download(repo_id=HF_REPO, filename=target_filename, local_dir=f"{BASE_WORK_DIR}/hf_models")
 """.trimIndent()
             } else {
                 """
 import kagglehub
-search_roots = ["/kaggle/input"]
+search_roots = ["/kaggle/input", "/content"]
 try:
     mounted_dir = kagglehub.model_download("$kaggleHandle")
     if mounted_dir:
         search_roots.insert(0, mounted_dir)
 except Exception as e:
-    print(f"⚠️ تلاش از مسیر /kaggle/input ({e})")
+    print(f"⚠️ بررسی مسیرهای محلی ({e})")
 
 gguf_files = []
 for sp in search_roots:
-    for root, dirs, files in os.walk(sp, followlinks=True):
-        for f in files:
-            if f.lower().endswith(".gguf"):
-                gguf_files.append(os.path.join(root, f))
+    if os.path.exists(sp):
+        for root, dirs, files in os.walk(sp, followlinks=True):
+            for f in files:
+                if f.lower().endswith(".gguf"):
+                    gguf_files.append(os.path.join(root, f))
 
 if not gguf_files:
     raise FileNotFoundError("❌ هیچ فایل .gguf پیدا نشد! مدل را در Input اضافه کنید یا حالت دانلود مستقیم را بزنید.")
@@ -355,16 +421,21 @@ subprocess.run([
 
             return """
 # ============================================================
-# استودیو هوشمند همراه (Mobile AI Studio) - Kaggle GGUF Server
+# استودیو هوشمند همراه (Mobile AI Studio) - Auto Kaggle/Colab GGUF Server
 # مدل: $effectiveDisplayName ($computeLabel)
 # ============================================================
-import os, sys, time, threading, subprocess, re, json
+import os, sys, time, threading, subprocess, re, json, socket
 from typing import Optional, List
+
+IS_KAGGLE = os.path.exists("/kaggle/working")
+BASE_WORK_DIR = "/kaggle/working" if IS_KAGGLE else "/content"
+ENV_LABEL = "Kaggle" if IS_KAGGLE else "Google Colab"
 
 $llamaInstallCmd
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "fastapi", "uvicorn", "duckduckgo-search", "huggingface_hub", "kagglehub"], check=False)
-subprocess.run(["wget", "-q", "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", "-O", "cloudflared"], check=False)
-subprocess.run(["chmod", "+x", "cloudflared"], check=False)
+if not os.path.exists("cloudflared"):
+    subprocess.run(["wget", "-q", "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", "-O", "cloudflared"], check=False)
+    subprocess.run(["chmod", "+x", "cloudflared"], check=False)
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -373,7 +444,7 @@ from llama_cpp import Llama
 import uvicorn
 
 $ggufResolveBlock
-print(f"⚡ بارگذاری مدل متنی از مسیر: {GGUF_FILE_PATH}")
+print(f"⚡ بارگذاری مدل متنی در {ENV_LABEL} از مسیر: {GGUF_FILE_PATH}", flush=True)
 
 llm = Llama(
     model_path=GGUF_FILE_PATH,
@@ -382,7 +453,7 @@ llm = Llama(
     n_gpu_layers=${if (useGpu) "-1" else "0"},
     verbose=False
 )
-print("✅ سرور متنی آماده است!")
+print("✅ سرور متنی آماده است!", flush=True)
 
 def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7, top_p: float = 0.9) -> str:
     final_user = ("/no_think\n" + user_prompt) if disable_thinking else user_prompt
@@ -429,9 +500,9 @@ class ExtractMemoryRequest(BaseModel):
 def health():
     return {
         "status": "ok",
-        "gpu": "$computeLabel | $effectiveDisplayName",
-        "vram": "${if (useGpu) "30GB VRAM" else "0GB (CPU Mode)"}",
-        "ram": "30GB RAM",
+        "gpu": f"{ENV_LABEL} $computeLabel | $effectiveDisplayName",
+        "vram": "${if (useGpu) "GPU VRAM" else "0GB (CPU Mode)"}",
+        "ram": "30GB RAM" if IS_KAGGLE else "12.7GB RAM",
         "outputs_count": 0
     }
 
@@ -498,19 +569,44 @@ def translate_prompt(req: TranslateRequest):
 def shutdown_server():
     def _kill():
         time.sleep(1.0)
+        if not IS_KAGGLE:
+            try:
+                from google.colab import runtime
+                runtime.unassign()
+                return
+            except Exception:
+                pass
         os._exit(0)
     threading.Thread(target=_kill, daemon=True).start()
     return {"status": "shutting_down"}
 
-threading.Thread(target=lambda: uvicorn.run(app, host="0.0.0.0", port=8000, log_level="warning"), daemon=True).start()
-proc = subprocess.Popen(["./cloudflared", "tunnel", "--url", "http://127.0.0.1:8000"], stderr=subprocess.PIPE, text=True)
-for line in proc.stderr:
+def get_free_port(start_port=8000):
+    for p in range(start_port, start_port + 20):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(("127.0.0.1", p)) != 0:
+                return p
+    return 8080
+
+PORT = get_free_port(8000)
+subprocess.run(["pkill", "-f", "cloudflared"], check=False)
+threading.Thread(target=lambda: uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning"), daemon=True).start()
+time.sleep(1.5)
+
+proc = subprocess.Popen(
+    ["./cloudflared", "tunnel", "--url", f"http://127.0.0.1:{PORT}"],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.STDOUT,
+    text=True,
+    bufsize=1
+)
+for line in proc.stdout:
     m = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", line)
     if m:
         tunnel_url = m.group(0)
-        print(f"\n🚀 لینک سرور آماده است: {tunnel_url}\n")
+        print(f"\n🚀 لینک سرور آماده است: {tunnel_url}\n", flush=True)
 ${copyUiSnippet.prependIndent("        ")}
         break
+threading.Thread(target=lambda: [None for _ in proc.stdout], daemon=True).start()
 proc.wait()
 """.trimIndent()
         }
@@ -521,25 +617,225 @@ proc.wait()
     try:
         media_pipe = FluxPipeline.from_pretrained(
             MEDIA_SOURCE,
-            torch_dtype=torch.bfloat16,
-            device_map="balanced",
-            max_memory={0: "13GiB", 1: "13GiB"}
+            torch_dtype=torch.float16,
+            local_files_only=(LOAD_IS_LOCAL)
         )
     except Exception:
-        media_pipe = FluxPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
-        media_pipe.enable_sequential_cpu_offload()
+        media_pipe = FluxPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.float16)
+
+    # اتصال خودکار LoRA بدون سانسور (ابتدا جستجو در فضای شخصی کگل، سپس دانلود آنلاین)
+    lora_loaded = False
+    for root, dirs, files in os.walk("/kaggle/input", followlinks=True):
+        for f in files:
+            if f.endswith(".safetensors") and "uncensor" in (root + f).lower():
+                try:
+                    media_pipe.load_lora_weights(root, weight_name=f)
+                    print(f"🔓 LoRA بدون سانسور از فضای شخصی متصل شد: {f}")
+                    lora_loaded = True
+                    break
+                except Exception:
+                    pass
+        if lora_loaded:
+            break
+
+    if not lora_loaded:
+        for lora_repo in ["kenerateai/Flux-uncensored", "enhanceaiteam/Flux-uncensored-v2"]:
+            try:
+                media_pipe.load_lora_weights(lora_repo)
+                print(f"🔓 LoRA بدون سانسور آنلاین متصل شد: {lora_repo}")
+                lora_loaded = True
+                break
+            except Exception:
+                pass
+
+    if torch.cuda.device_count() >= 2:
+        media_pipe.transformer.to("cuda:0")
+        media_pipe.vae.to(device="cuda:0", dtype=torch.float32)
+    else:
+        media_pipe.enable_model_cpu_offload()
     if hasattr(media_pipe, "enable_vae_tiling"):
         media_pipe.enable_vae_tiling()
     if hasattr(media_pipe, "enable_attention_slicing"):
         media_pipe.enable_attention_slicing("max")"""
-            "kolors_new" -> """
-    from diffusers import KolorsPipeline
-    media_pipe = KolorsPipeline.from_pretrained(
+
+            "realvis_xl_v5" -> """
+    from diffusers import DiffusionPipeline, AutoencoderKL, DPMSolverMultistepScheduler
+    vae = AutoencoderKL.from_pretrained("madebyollin/sdxl-vae-fp16-fix", torch_dtype=torch.float16)
+    media_pipe = DiffusionPipeline.from_pretrained(
         MEDIA_SOURCE,
+        vae=vae,
         torch_dtype=torch.float16,
-        variant="fp16"
+        variant="fp16",
+        use_safetensors=True
+    ).to("cuda:0")
+    media_pipe.scheduler = DPMSolverMultistepScheduler.from_config(
+        media_pipe.scheduler.config,
+        algorithm_type="sde-dpmsolver++",
+        use_karras_sigmas=True
     )
-    media_pipe.enable_sequential_cpu_offload()"""
+    if hasattr(media_pipe, "vae") and hasattr(media_pipe.vae, "enable_tiling"):
+        media_pipe.vae.enable_tiling()"""
+
+            "juggernaut_xl_v9" -> """
+    from diffusers import DiffusionPipeline, AutoencoderKL, DPMSolverMultistepScheduler
+    vae = AutoencoderKL.from_pretrained("madebyollin/sdxl-vae-fp16-fix", torch_dtype=torch.float16)
+    media_pipe = DiffusionPipeline.from_pretrained(
+        MEDIA_SOURCE,
+        vae=vae,
+        torch_dtype=torch.float16,
+        variant="fp16",
+        use_safetensors=True
+    )
+    if IS_KAGGLE:
+        media_pipe.to("cuda:0")
+    else:
+        media_pipe.enable_model_cpu_offload()
+    media_pipe.scheduler = DPMSolverMultistepScheduler.from_config(
+        media_pipe.scheduler.config,
+        use_karras_sigmas=True
+    )
+    if hasattr(media_pipe, "vae") and hasattr(media_pipe.vae, "enable_tiling"):
+        media_pipe.vae.enable_tiling()"""
+
+            "epicrealism_xl" -> """
+    from diffusers import DiffusionPipeline, AutoencoderKL, DPMSolverMultistepScheduler
+    vae = AutoencoderKL.from_pretrained("madebyollin/sdxl-vae-fp16-fix", torch_dtype=torch.float16)
+    media_pipe = DiffusionPipeline.from_pretrained(
+        MEDIA_SOURCE,
+        vae=vae,
+        torch_dtype=torch.float16,
+        use_safetensors=False
+    )
+    if IS_KAGGLE:
+        media_pipe.to("cuda:0")
+    else:
+        media_pipe.enable_model_cpu_offload()
+    media_pipe.scheduler = DPMSolverMultistepScheduler.from_config(
+        media_pipe.scheduler.config,
+        use_karras_sigmas=True
+    )
+    if hasattr(media_pipe, "vae") and hasattr(media_pipe.vae, "enable_tiling"):
+        media_pipe.vae.enable_tiling()"""
+
+            "proteus_v04" -> """
+    from diffusers import DiffusionPipeline, AutoencoderKL, DPMSolverMultistepScheduler
+    vae = AutoencoderKL.from_pretrained("madebyollin/sdxl-vae-fp16-fix", torch_dtype=torch.float16)
+    media_pipe = DiffusionPipeline.from_pretrained(
+        MEDIA_SOURCE,
+        vae=vae,
+        torch_dtype=torch.float16,
+        use_safetensors=False
+    )
+    if IS_KAGGLE:
+        media_pipe.to("cuda:0")
+    else:
+        media_pipe.enable_model_cpu_offload()
+    media_pipe.scheduler = DPMSolverMultistepScheduler.from_config(
+        media_pipe.scheduler.config,
+        algorithm_type="sde-dpmsolver++",
+        use_karras_sigmas=True
+    )
+    if hasattr(media_pipe, "vae") and hasattr(media_pipe.vae, "enable_tiling"):
+        media_pipe.vae.enable_tiling()"""
+
+            "kolors_new" -> """
+    from transformers import BitsAndBytesConfig
+    from diffusers import KolorsPipeline, EulerDiscreteScheduler
+    from diffusers.models import UNet2DConditionModel, AutoencoderKL
+    from diffusers.pipelines.kolors.text_encoder import ChatGLMModel
+    from diffusers.pipelines.kolors.tokenizer import ChatGLMTokenizer
+
+    quant_config = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_compute_dtype=torch.float16
+    )
+    enc_dev = "cuda:1" if torch.cuda.device_count() >= 2 else "cuda:0"
+    text_encoder = ChatGLMModel.from_pretrained(
+        MEDIA_SOURCE,
+        subfolder="text_encoder",
+        variant="fp16",
+        quantization_config=quant_config,
+        torch_dtype=torch.float16,
+        device_map={"": enc_dev},
+        low_cpu_mem_usage=True
+    )
+    free_system_memory()
+    tokenizer = ChatGLMTokenizer.from_pretrained(MEDIA_SOURCE, subfolder="tokenizer")
+    vae = AutoencoderKL.from_pretrained("madebyollin/sdxl-vae-fp16-fix", torch_dtype=torch.float16).to("cuda:0")
+    unet = UNet2DConditionModel.from_pretrained(
+        MEDIA_SOURCE,
+        subfolder="unet",
+        variant="fp16",
+        torch_dtype=torch.float16,
+        use_safetensors=True,
+        low_cpu_mem_usage=True
+    ).to("cuda:0")
+    scheduler = EulerDiscreteScheduler.from_pretrained(MEDIA_SOURCE, subfolder="scheduler")
+    media_pipe = KolorsPipeline(
+        vae=vae,
+        text_encoder=text_encoder,
+        tokenizer=tokenizer,
+        unet=unet,
+        scheduler=scheduler
+    )
+    if hasattr(media_pipe, "vae") and hasattr(media_pipe.vae, "enable_tiling"):
+        media_pipe.vae.enable_tiling()"""
+
+            "omnigen_edit_new" -> """
+    from diffusers import OmniGenPipeline
+    media_pipe = OmniGenPipeline.from_pretrained(
+        MEDIA_SOURCE,
+        torch_dtype=torch.bfloat16,
+        low_cpu_mem_usage=True
+    )
+    media_pipe.enable_model_cpu_offload()"""
+
+            "flux1_kontext_edit" -> """
+    from transformers import BitsAndBytesConfig, T5EncoderModel
+    from diffusers import FluxTransformer2DModel
+    quant_config = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_compute_dtype=torch.float16
+    )
+    idx_file = os.path.join(MEDIA_SOURCE, "model_index.json")
+    is_kontext = os.path.exists(idx_file) and ("Kontext" in open(idx_file, "r", encoding="utf-8").read())
+    transformer = FluxTransformer2DModel.from_pretrained(
+        MEDIA_SOURCE,
+        subfolder="transformer",
+        quantization_config=quant_config,
+        torch_dtype=torch.float16,
+        device_map={"": "cuda:0"},
+        low_cpu_mem_usage=True
+    )
+    free_system_memory()
+    enc_dev = "cuda:1" if torch.cuda.device_count() >= 2 else "cuda:0"
+    text_encoder_2 = T5EncoderModel.from_pretrained(
+        MEDIA_SOURCE,
+        subfolder="text_encoder_2",
+        quantization_config=quant_config,
+        torch_dtype=torch.float16,
+        device_map={"": enc_dev},
+        low_cpu_mem_usage=True
+    )
+    free_system_memory()
+    if is_kontext:
+        from diffusers import FluxKontextPipeline as FluxEditCls
+    else:
+        from diffusers import FluxImg2ImgPipeline as FluxEditCls
+    media_pipe = FluxEditCls.from_pretrained(
+        MEDIA_SOURCE,
+        transformer=transformer,
+        text_encoder_2=text_encoder_2,
+        torch_dtype=torch.float16,
+        low_cpu_mem_usage=True
+    )
+    media_pipe.text_encoder.to(enc_dev)
+    media_pipe.vae.to(device="cuda:0", dtype=torch.float32)
+    if hasattr(media_pipe, "enable_vae_tiling"):
+        media_pipe.enable_vae_tiling()"""
+
             "sdxl_lightning_new" -> """
     from diffusers import StableDiffusionXLPipeline, UNet2DConditionModel, EulerDiscreteScheduler
     from safetensors.torch import load_file
@@ -553,6 +849,7 @@ proc.wait()
         variant="fp16"
     ).to("cuda:0")
     media_pipe.scheduler = EulerDiscreteScheduler.from_config(media_pipe.scheduler.config, timestep_spacing="trailing")"""
+
             "playground_v25_new" -> """
     from diffusers import DiffusionPipeline
     media_pipe = DiffusionPipeline.from_pretrained(
@@ -560,21 +857,14 @@ proc.wait()
         torch_dtype=torch.float16,
         variant="fp16"
     ).to("cuda:0")"""
-            "omnigen_edit_new" -> """
-    from diffusers import OmniGenPipeline
-    media_pipe = OmniGenPipeline.from_pretrained(
-        MEDIA_SOURCE,
-        torch_dtype=torch.bfloat16
-    )
-    media_pipe.enable_sequential_cpu_offload()
-    if hasattr(media_pipe, "enable_attention_slicing"):
-        media_pipe.enable_attention_slicing()"""
+
             "wan_t2v" -> """
     from diffusers import WanPipeline
     media_pipe = WanPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
     media_pipe.enable_model_cpu_offload()
     if hasattr(media_pipe, "enable_vae_tiling"):
         media_pipe.enable_vae_tiling()"""
+
             "cogvideox_15_i2v" -> """
     from diffusers import CogVideoXImageToVideoPipeline
     media_pipe = CogVideoXImageToVideoPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.bfloat16)
@@ -583,6 +873,7 @@ proc.wait()
         media_pipe.enable_vae_slicing()
     if hasattr(media_pipe, "enable_vae_tiling"):
         media_pipe.enable_vae_tiling()"""
+
             "ltx_video_2b" -> """
     from diffusers import LTXImageToVideoPipeline, LTXPipeline
     try:
@@ -592,18 +883,21 @@ proc.wait()
     media_pipe.enable_model_cpu_offload()
     if hasattr(media_pipe, "enable_vae_tiling"):
         media_pipe.enable_vae_tiling()"""
+
             else -> """
     media_pipe = None"""
         }
 
         val sourceDiscoveryBlock = if (loadSource == ModelLoadSource.HUGGINGFACE_DOWNLOAD) {
             """
+LOAD_IS_LOCAL = False
 SELECTED_SOURCE = "$effectiveRepoId"
-print(f"⬇️ مدل مستقیماً از Hugging Face بارگذاری می‌شود: {SELECTED_SOURCE}")
+print(f"⬇️ مدل مستقیماً از Hugging Face بارگذاری می‌شود: {SELECTED_SOURCE}", flush=True)
 """
         } else {
             """
 import kagglehub
+LOAD_IS_LOCAL = True
 found_dirs = []
 try:
     mounted_dir = kagglehub.model_download("$kaggleHandle")
@@ -612,14 +906,15 @@ try:
 except Exception as e:
     print(f"⚠️ بررسی مسیر /kaggle/input ({e})")
 
-for root, dirs, files in os.walk("/kaggle/input", followlinks=True):
-    if "model_index.json" in files or "config.json" in files:
-        found_dirs.append(root)
+if os.path.exists("/kaggle/input"):
+    for root, dirs, files in os.walk("/kaggle/input", followlinks=True):
+        if "model_index.json" in files or "config.json" in files:
+            found_dirs.append(root)
 
 if not found_dirs:
-    raise FileNotFoundError("❌ پوشه مدل در فضای کگل پیدا نشد! مدل را در Input اضافه کنید یا حالت دانلود از Hugging Face را انتخاب کنید.")
+    raise FileNotFoundError("❌ پوشه مدل در فضای شخصی پیدا نشد! مدل را در Input اضافه کنید یا حالت دانلود از Hugging Face را انتخاب کنید.")
 SELECTED_SOURCE = found_dirs[0]
-print(f"⚡ مدل مستقیماً از فضای کگل بارگذاری می‌شود: {SELECTED_SOURCE}")
+print(f"⚡ مدل مستقیماً از فضای شخصی بارگذاری می‌شود: {SELECTED_SOURCE}", flush=True)
 """
         }
 
@@ -629,11 +924,11 @@ LLM_SOURCE = SELECTED_SOURCE
 MEDIA_SOURCE = None
 media_pipe = None
 
-print("⏳ در حال بارگذاری اختصاصی مدل متنی روی کل حافظه GPU...")
+print("⏳ در حال بارگذاری اختصاصی مدل متنی روی حافظه GPU...", flush=True)
 bnb_4bit = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16, bnb_4bit_quant_type="nf4")
 tokenizer = AutoTokenizer.from_pretrained(LLM_SOURCE)
 llm_model = AutoModelForCausalLM.from_pretrained(LLM_SOURCE, quantization_config=bnb_4bit, device_map="auto")
-print("✅ مدل متنی بدون سانسور با تمام قدرت GPU آماده است!")
+print("✅ مدل متنی بدون سانسور با تمام قدرت GPU آماده است!", flush=True)
 
 def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7, top_p: float = 0.9) -> str:
     messages = [{"role": "system", "content": system_prompt}]
@@ -669,36 +964,61 @@ LLM_SOURCE = None
 MEDIA_SOURCE = SELECTED_SOURCE
 tokenizer = None
 llm_model = None
-print("🚀 حالت اختصاصی تصویر/ویدئو: مدیریت بهینه حافظه فعال است.")
-
-def generate_llm(system_prompt: str, user_prompt: str, max_tokens: int = 750, disable_thinking: bool = False, history: list = None, temperature: float = 0.7, top_p: float = 0.9) -> str:
-    return "این نوت‌بوک اختصاصیِ تصویر/ویدئو است."
+print(f"🚀 حالت اختصاصی تصویر/ویدئو در {ENV_LABEL}: مدیریت بهینه حافظه فعال است.", flush=True)
 
 media_pipe = None
 def get_media_pipe():
     global media_pipe
     if media_pipe is not None:
         return media_pipe
-    print(f"⏳ در حال بارگذاری موتور {ACTIVE_MODE_KEY}...")$mediaLoaderBlock
-    print(f"✅ موتور {ACTIVE_MODE_KEY} آماده شد!")
+    print(f"⏳ در حال بارگذاری موتور {ACTIVE_MODE_KEY}...", flush=True)$mediaLoaderBlock
+    free_system_memory()
+    print(f"✅ موتور {ACTIVE_MODE_KEY} آماده شد!", flush=True)
     return media_pipe
 """
         }
 
         return """
 # ============================================================
-# استودیو هوشمند همراه (Mobile AI Studio) - Kaggle Dedicated Server
+# استودیو هوشمند همراه (Mobile AI Studio) - Auto Kaggle / Colab Server
 # مدل اختصاصی: $effectiveDisplayName ($computeLabel)
 # ============================================================
-import os, sys, uuid, time, threading, subprocess, re, gc, json
+import os, sys, uuid, time, threading, subprocess, re, gc, json, ctypes, socket
 
-os.makedirs("/kaggle/working/tmp_sys", exist_ok=True)
-os.environ["TMPDIR"] = "/kaggle/working/tmp_sys"
+IS_KAGGLE = os.path.exists("/kaggle/working")
+BASE_WORK_DIR = "/kaggle/working" if IS_KAGGLE else "/content"
+ENV_LABEL = "Kaggle" if IS_KAGGLE else "Google Colab"
+
+os.makedirs(f"{BASE_WORK_DIR}/tmp_sys", exist_ok=True)
+os.environ["TMPDIR"] = f"{BASE_WORK_DIR}/tmp_sys"
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "fastapi", "uvicorn", "python-multipart", "duckduckgo-search", "pillow", "accelerate", "bitsandbytes", "transformers", "diffusers", "sentencepiece", "protobuf", "peft", "imageio[ffmpeg]", "kagglehub"], check=False)
-subprocess.run(["wget", "-q", "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", "-O", "cloudflared"], check=False)
-subprocess.run(["chmod", "+x", "cloudflared"], check=False)
+def free_system_memory():
+    gc.collect()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            for i in range(torch.cuda.device_count()):
+                with torch.cuda.device(i):
+                    torch.cuda.empty_cache()
+                    torch.cuda.ipc_collect()
+    except Exception:
+        pass
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+for pkg in ["fastapi", "uvicorn", "python-multipart", "duckduckgo-search", "pillow", "accelerate", "bitsandbytes", "transformers", "diffusers", "sentencepiece", "protobuf", "peft", "timm", "cpm_kernels", "imageio[ffmpeg]", "kagglehub"]:
+    mod_name = pkg.split("[")[0].replace("-", "_")
+    try:
+        __import__(mod_name)
+    except ImportError:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", pkg], check=False)
+
+if not os.path.exists("cloudflared"):
+    subprocess.run(["wget", "-q", "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", "-O", "cloudflared"], check=False)
+    subprocess.run(["chmod", "+x", "cloudflared"], check=False)
 
 import torch
 from pathlib import Path
@@ -710,9 +1030,20 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
 
+if not torch.cuda.is_available():
+    raise RuntimeError("❌ GPU فعال نیست! در تنظیمات نوت‌بوک شتاب‌دهنده GPU T4 را فعال کنید.")
+
 ACTIVE_MODE_KEY = "${selectedModel.pipelineKey}"
-OUTPUT_DIR = Path("/kaggle/working/outputs")
+OUTPUT_DIR = Path(f"{BASE_WORK_DIR}/outputs")
+INPUT_DIR = Path(f"{BASE_WORK_DIR}/inputs")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+INPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+DEFAULT_NEGATIVE = (
+    "(worst quality, low quality, normal quality:1.4), lowres, blurry, "
+    "plastic skin, glossy skin, airbrushed, cartoon, 3d render, cgi, anime, illustration, "
+    "deformed hands, extra fingers, fused fingers, mutated, bad anatomy, watermark, text"
+)
 $sourceDiscoveryBlock
 $modelLoaderSection
 
@@ -721,6 +1052,7 @@ $memoryExtractHelper
 app = FastAPI(title="Mobile AI Studio Backend")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 JOBS = {}
+GPU_LOCK = threading.Lock()
 
 class ChatRequest(BaseModel):
     message: str
@@ -743,9 +1075,9 @@ class ExtractMemoryRequest(BaseModel):
 def health():
     return {
         "status": "ok",
-        "gpu": "T4 x2 | $effectiveDisplayName",
-        "vram": "30GB VRAM",
-        "ram": "30GB RAM",
+        "gpu": f"{ENV_LABEL} T4 x{torch.cuda.device_count()} | $effectiveDisplayName",
+        "vram": "30GB VRAM" if torch.cuda.device_count() >= 2 else "15GB VRAM",
+        "ram": "30GB RAM" if IS_KAGGLE else "12.7GB RAM",
         "outputs_count": len(list(OUTPUT_DIR.glob("*")))
     }
 
@@ -808,7 +1140,7 @@ def translate_prompt(req: TranslateRequest):
     if llm_model is None:
         return {"prompt": req.prompt, "target": req.target}
     hints = {
-        "flux_generate": "You are an expert Persian-to-English prompt engineer. Convert the Persian description into a rich, uncensored, ultra-detailed English image prompt. Output ONLY the final English prompt with no explanation or thinking tags.",
+        "flux_generate": "You are an expert Persian-to-English medical and photographic prompt engineer. Convert the Persian description into a rich, uncensored, ultra-detailed English image prompt. Output ONLY the final English prompt with no explanation or thinking tags.",
         "flux_edit": "Convert this Persian image-editing instruction into a precise English editing command. Output ONLY the English command.",
         "video": "Convert this Persian description into a dynamic, cinematic English video prompt describing motion and camera movement. Output ONLY the English prompt."
     }
@@ -822,91 +1154,153 @@ def calc_dims(aspect_ratio: str, max_dim: int):
     return max(256, int((max_dim * rw / rh) // 16 * 16)), max(256, max_dim)
 
 def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg: float, duration: int, aspect_ratio: str, ref_path: Optional[Path]):
-    try:
-        torch.cuda.empty_cache()
-        gc.collect()
-        JOBS[job_id]["status"] = "running"
-        JOBS[job_id]["progress"] = 10
-        JOBS[job_id]["message"] = "Loading model on GPU..."
-        pipe = get_media_pipe()
-        if pipe is None:
-            raise RuntimeError("این نوت‌بوک اختصاصیِ مدل متنی است؛ لینک سرور عکس یا ویدئو را وارد کنید.")
+    with GPU_LOCK:
+        try:
+            free_system_memory()
+            JOBS[job_id]["status"] = "running"
+            JOBS[job_id]["progress"] = 10
+            JOBS[job_id]["message"] = f"Loading model on {ENV_LABEL} GPU..."
+            pipe = get_media_pipe()
+            if pipe is None:
+                raise RuntimeError("این نوت‌بوک اختصاصیِ مدل متنی است؛ لینک سرور عکس یا ویدئو را وارد کنید.")
 
-        w, h = calc_dims(aspect_ratio, max_dim)
-        def on_step(p_obj, step_idx, t, kwargs):
-            JOBS[job_id]["progress"] = min(95, 15 + int(((step_idx + 1) / max(1, steps)) * 80))
-            JOBS[job_id]["message"] = f"Step {step_idx + 1}/{steps}"
-            return kwargs
+            w, h = calc_dims(aspect_ratio, max_dim)
+            def on_step(p_obj, step_idx, t, kwargs):
+                JOBS[job_id]["progress"] = min(95, 15 + int(((step_idx + 1) / max(1, steps)) * 80))
+                JOBS[job_id]["message"] = f"Step {step_idx + 1}/{steps}"
+                return kwargs
 
-        JOBS[job_id]["progress"] = 15
-        with torch.inference_mode():
-            if mode == "video":
-                from diffusers.utils import export_to_video
-                num_frames = min(81, max(17, duration * 16 + 1))
-                if ACTIVE_MODE_KEY == "cogvideox_15_i2v" and ref_path and ref_path.exists():
-                    init_img = Image.open(ref_path).convert("RGB").resize((768, 512))
-                    frames = pipe(image=init_img, prompt=prompt, num_frames=49, num_inference_steps=steps, guidance_scale=6.0).frames[0]
-                elif ACTIVE_MODE_KEY == "ltx_video_2b":
-                    frames = pipe(prompt=prompt, width=768, height=512, num_frames=min(65, num_frames), num_inference_steps=min(25, max(12, steps))).frames[0]
+            JOBS[job_id]["progress"] = 15
+            with torch.inference_mode():
+                if mode == "video":
+                    from diffusers.utils import export_to_video
+                    num_frames = min(81, max(17, duration * 16 + 1))
+                    if ACTIVE_MODE_KEY == "cogvideox_15_i2v" and ref_path and ref_path.exists():
+                        init_img = Image.open(ref_path).convert("RGB").resize((768, 512))
+                        frames = pipe(image=init_img, prompt=prompt, num_frames=49, num_inference_steps=steps, guidance_scale=6.0).frames[0]
+                    elif ACTIVE_MODE_KEY == "ltx_video_2b":
+                        frames = pipe(prompt=prompt, width=768, height=512, num_frames=min(65, num_frames), num_inference_steps=min(25, max(12, steps))).frames[0]
+                    else:
+                        frames = pipe(prompt=prompt, width=832, height=480, num_frames=num_frames, num_inference_steps=max(20, steps), guidance_scale=5.0).frames[0]
+                    out_file = OUTPUT_DIR / f"{job_id}.mp4"
+                    export_to_video(frames, str(out_file), fps=16)
+                    JOBS[job_id]["result_url"] = f"/video/{job_id}"
                 else:
-                    frames = pipe(prompt=prompt, width=832, height=480, num_frames=num_frames, num_inference_steps=max(20, steps), guidance_scale=5.0).frames[0]
-                out_file = OUTPUT_DIR / f"{job_id}.mp4"
-                export_to_video(frames, str(out_file), fps=16)
-                JOBS[job_id]["result_url"] = f"/video/{job_id}"
-            else:
-                ref_img = Image.open(ref_path).convert("RGB") if (ref_path and ref_path.exists()) else None
-                if ACTIVE_MODE_KEY == "omnigen_edit_new" and ref_img is not None:
-                    safe_w = min(w, 768)
-                    safe_h = min(h, 768)
-                    resized_ref = ref_img.resize((safe_w, safe_h))
-                    omni_prompt = prompt if "<img><|image_1|></img>" in prompt else f"{prompt} in <img><|image_1|></img>, keep exact face and background unchanged"
-                    img = pipe(
-                        prompt=omni_prompt,
-                        input_images=[resized_ref],
-                        width=safe_w,
-                        height=safe_h,
-                        guidance_scale=2.5,
-                        img_guidance_scale=1.6,
-                        num_inference_steps=steps,
-                        callback_on_step_end=on_step
-                    ).images[0]
-                elif ACTIVE_MODE_KEY == "sdxl_lightning_new":
-                    img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=4, guidance_scale=0.0, callback_on_step_end=on_step).images[0]
-                elif ACTIVE_MODE_KEY == "kolors_new":
-                    img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, generator=torch.Generator("cpu").manual_seed(42), callback_on_step_end=on_step).images[0]
-                else:
-                    img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
-                out_file = OUTPUT_DIR / f"{job_id}.png"
-                img.save(out_file)
-                JOBS[job_id]["result_url"] = f"/image/{job_id}"
+                    ref_img = Image.open(ref_path).convert("RGB") if (ref_path and ref_path.exists()) else None
+                    if ACTIVE_MODE_KEY == "omnigen_edit_new" and ref_img is not None:
+                        orig_w, orig_h = ref_img.size
+                        scale = min(max_dim / max(orig_w, orig_h), 1.0)
+                        ew = max(256, int((orig_w * scale) // 16 * 16))
+                        eh = max(256, int((orig_h * scale) // 16 * 16))
+                        clean_p = prompt.strip()
+                        if "<img>" not in clean_p:
+                            clean_p = f"<img><|image_1|></img> {clean_p}"
+                        img = pipe(
+                            prompt=clean_p,
+                            input_images=[ref_img],
+                            width=ew,
+                            height=eh,
+                            guidance_scale=cfg,
+                            img_guidance_scale=1.6,
+                            num_inference_steps=steps,
+                            use_input_image_size_as_output=False,
+                            callback_on_step_end=on_step
+                        ).images[0]
+                    elif ACTIVE_MODE_KEY == "flux1_kontext_edit" and ref_img is not None:
+                        orig_w, orig_h = ref_img.size
+                        scale = min(max_dim / max(orig_w, orig_h), 1.0)
+                        ew = max(256, int((orig_w * scale) // 16 * 16))
+                        eh = max(256, int((orig_h * scale) // 16 * 16))
+                        resized_ref = ref_img.resize((ew, eh), Image.LANCZOS)
+                        if "Kontext" in type(pipe).__name__:
+                            img = pipe(
+                                image=resized_ref,
+                                prompt=prompt.strip(),
+                                width=ew,
+                                height=eh,
+                                num_inference_steps=steps,
+                                guidance_scale=2.5,
+                                callback_on_step_end=on_step
+                            ).images[0]
+                        else:
+                            img = pipe(
+                                image=resized_ref,
+                                prompt=prompt.strip(),
+                                strength=0.75,
+                                num_inference_steps=steps,
+                                guidance_scale=3.5,
+                                callback_on_step_end=on_step
+                            ).images[0]
+                    elif ACTIVE_MODE_KEY == "flux1_dev_full" and torch.cuda.device_count() >= 2:
+                        enc_dev = "cuda:1"
+                        pipe.text_encoder.to(enc_dev)
+                        pipe.text_encoder_2.to(enc_dev)
+                        prompt_embeds, pooled_prompt_embeds, _ = pipe.encode_prompt(
+                            prompt=prompt.strip(),
+                            prompt_2=None,
+                            device=enc_dev,
+                            max_sequence_length=512
+                        )
+                        pipe.text_encoder_2.to("cpu")
+                        pipe.text_encoder.to("cpu")
+                        free_system_memory()
+                        p_embeds = prompt_embeds.to(device="cuda:0", dtype=torch.float16)
+                        pooled_embeds = pooled_prompt_embeds.to(device="cuda:0", dtype=torch.float16)
+                        img = pipe(
+                            prompt_embeds=p_embeds,
+                            pooled_prompt_embeds=pooled_embeds,
+                            width=w,
+                            height=h,
+                            num_inference_steps=steps,
+                            guidance_scale=cfg,
+                            callback_on_step_end=on_step
+                        ).images[0]
+                        del p_embeds, pooled_embeds, prompt_embeds, pooled_prompt_embeds
+                    elif ACTIVE_MODE_KEY == "sdxl_lightning_new":
+                        img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=4, guidance_scale=0.0, callback_on_step_end=on_step).images[0]
+                    elif ACTIVE_MODE_KEY in ("realvis_xl_v5", "juggernaut_xl_v9", "epicrealism_xl", "proteus_v04", "kolors_new"):
+                        img = pipe(
+                            prompt=prompt,
+                            negative_prompt=DEFAULT_NEGATIVE,
+                            width=w,
+                            height=h,
+                            num_inference_steps=steps,
+                            guidance_scale=cfg,
+                            callback_on_step_end=on_step
+                        ).images[0]
+                    else:
+                        img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=steps, guidance_scale=cfg, callback_on_step_end=on_step).images[0]
+                    out_file = OUTPUT_DIR / f"{job_id}.png"
+                    img.save(out_file)
+                    del img
+                    JOBS[job_id]["result_url"] = f"/image/{job_id}"
 
-        torch.cuda.empty_cache()
-        gc.collect()
-        JOBS[job_id]["status"] = "completed"
-        JOBS[job_id]["progress"] = 100
-        JOBS[job_id]["output_file"] = out_file.name
-        JOBS[job_id]["message"] = "Completed"
-    except Exception as exc:
-        torch.cuda.empty_cache()
-        gc.collect()
-        JOBS[job_id]["status"] = "failed"
-        JOBS[job_id]["error"] = str(exc)
+            free_system_memory()
+            JOBS[job_id]["status"] = "completed"
+            JOBS[job_id]["progress"] = 100
+            JOBS[job_id]["output_file"] = out_file.name
+            JOBS[job_id]["message"] = "Completed"
+        except Exception as exc:
+            free_system_memory()
+            JOBS[job_id]["status"] = "failed"
+            JOBS[job_id]["error"] = str(exc)
 
 @app.post("/start")
 async def start_job(
     mode: str = Form("generate"),
     prompt: str = Form(...),
     max_dim: int = Form(1024),
-    steps: int = Form(20),
-    cfg: float = Form(3.5),
+    steps: int = Form(25),
+    cfg: float = Form(4.5),
     duration: int = Form(5),
     aspect_ratio: str = Form("9:16"),
     image: Optional[UploadFile] = File(None)
 ):
     job_id = uuid.uuid4().hex[:10]
     ref_path = None
-    if image is not None:
-        ref_path = OUTPUT_DIR / f"ref_{job_id}_{image.filename}"
+    if image is not None and image.filename:
+        ext = Path(image.filename).suffix or ".png"
+        ref_path = INPUT_DIR / f"ref_{job_id}{ext}"
         ref_path.write_bytes(await image.read())
     JOBS[job_id] = {"job_id": job_id, "mode": mode, "status": "queued", "progress": 5, "message": "Queued on GPU"}
     threading.Thread(target=_run_job, args=(job_id, mode, prompt, max_dim, steps, cfg, duration, aspect_ratio, ref_path), daemon=True).start()
@@ -958,20 +1352,46 @@ def get_output_file(filename: str):
 def shutdown_server():
     def _kill():
         time.sleep(1.0)
+        if not IS_KAGGLE:
+            try:
+                from google.colab import runtime
+                runtime.unassign()
+                return
+            except Exception:
+                pass
         os._exit(0)
     threading.Thread(target=_kill, daemon=True).start()
     return {"status": "shutting_down"}
 
 import uvicorn
-threading.Thread(target=lambda: uvicorn.run(app, host="0.0.0.0", port=8000, log_level="warning"), daemon=True).start()
-proc = subprocess.Popen(["./cloudflared", "tunnel", "--url", "http://127.0.0.1:8000"], stderr=subprocess.PIPE, text=True)
-for line in proc.stderr:
+
+def get_free_port(start_port=8000):
+    for p in range(start_port, start_port + 20):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(("127.0.0.1", p)) != 0:
+                return p
+    return 8080
+
+PORT = get_free_port(8000)
+subprocess.run(["pkill", "-f", "cloudflared"], check=False)
+threading.Thread(target=lambda: uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning"), daemon=True).start()
+time.sleep(1.5)
+
+proc = subprocess.Popen(
+    ["./cloudflared", "tunnel", "--url", f"http://127.0.0.1:{PORT}"],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.STDOUT,
+    text=True,
+    bufsize=1
+)
+for line in proc.stdout:
     m = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", line)
     if m:
         tunnel_url = m.group(0)
-        print(f"\n🚀 لینک سرور آماده است: {tunnel_url}\n")
+        print(f"\n🚀 لینک سرور آماده است: {tunnel_url}\n", flush=True)
 ${copyUiSnippet.prependIndent("        ")}
         break
+threading.Thread(target=lambda: [None for _ in proc.stdout], daemon=True).start()
 proc.wait()
 """.trimIndent()
     }
