@@ -128,12 +128,22 @@ fun HomeScreen(
     val modelsInCategory = remember(selectedCategory) {
         KaggleServerTemplate.ALL_MODELS.filter { it.category == selectedCategory }
     }
-    var selectedModel by remember(selectedCategory) {
-        mutableStateOf(modelsInCategory.first())
+    var selectedModel by remember {
+        mutableStateOf(
+            KaggleServerTemplate.ALL_MODELS.first { it.category == GeneratorCategory.TEXT }
+        )
     }
     var loadSource by remember { mutableStateOf(ModelLoadSource.HUGGINGFACE_DOWNLOAD) }
     var customHfRepoInput by remember { mutableStateOf("") }
     var useGpu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedCategory) {
+        val firstInCat = KaggleServerTemplate.ALL_MODELS.firstOrNull { it.category == selectedCategory }
+        if (firstInCat != null && selectedModel.category != selectedCategory) {
+            selectedModel = firstInCat
+            customHfRepoInput = ""
+        }
+    }
 
     LaunchedEffect(selectedCategory, selectedModel) {
         useGpu = when (selectedCategory) {
@@ -259,12 +269,12 @@ fun HomeScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "ساخت کد پایتون و اتصال به سرور کگل",
+                            text = "ساخت کد پایتون و اتصال به سرور Kaggle / Colab",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = StudioTextPrimary
                         )
                         Text(
-                            text = "۱. نوت‌بوک را در کگل بسازید  ۲. کد را کپی و اجرا کنید  ۳. آدرس را ثبت کنید",
+                            text = "۱. مدل و درصد سانسور را انتخاب کنید  ۲. کد را در کگل یا کولب اجرا کنید  ۳. آدرس را ثبت کنید",
                             style = MaterialTheme.typography.bodySmall,
                             color = StudioTextSecondary
                         )
@@ -447,7 +457,7 @@ fun HomeScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (useGpu) "⚡ گرافیک روشن (GPU T4 x2)" else "🧊 گرافیک خاموش (CPU رایگان)",
+                                text = if (useGpu) "⚡ گرافیک روشن (GPU T4)" else "🧊 گرافیک خاموش (CPU رایگان)",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = if (useGpu) StudioEmerald else StudioTextPrimary
                             )
@@ -487,7 +497,7 @@ fun HomeScreen(
                         clipboardManager.setText(AnnotatedString(codeToCopy))
                         Toast.makeText(
                             context,
-                            "✅ کد پایتون کپی شد! در نوت‌بوک کگل پیست و اجرا کنید.",
+                            "✅ کد پایتون کپی شد! در نوت‌بوک Kaggle یا Colab پیست و اجرا کنید.",
                             Toast.LENGTH_LONG
                         ).show()
                     },
@@ -516,7 +526,7 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // کادر وارد کردن آدرس کپی‌شده از کگل و دکمه تأیید اتصال
+                // کادر وارد کردن آدرس کپی‌شده از سرور و دکمه تأیید اتصال
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -856,6 +866,16 @@ private fun ModelSpecSelectionCard(
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = StudioTextPrimary,
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (model.bestFor.isNotBlank()) {
+                Text(
+                    text = model.bestFor,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StudioTextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
