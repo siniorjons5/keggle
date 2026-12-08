@@ -96,9 +96,9 @@ import com.example.ui.theme.StudioTextPrimary
 import com.example.ui.theme.StudioTextSecondary
 
 enum class QualityPreset(val label: String, val stepMultiplier: Float, val promptTag: String) {
-    Q_2K("2K", 0.8f, "high resolution, sharp focus, 2k"),
+    Q_2K("2K", 0.85f, "high resolution, sharp focus, 2k"),
     Q_4K("4K", 1.0f, "ultra detailed, photorealistic, crisp textures, 4k"),
-    Q_8K("8K", 1.25f, "masterpiece, 8k uhd, hyper-detailed, studio lighting, raw photo")
+    Q_8K("8K", 1.2f, "masterpiece, 8k uhd, hyper-detailed, natural lighting, raw photo")
 }
 
 private data class EngineProfile(
@@ -110,6 +110,48 @@ private data class EngineProfile(
 )
 
 private fun getEngineProfile(pipelineKey: String): EngineProfile = when (pipelineKey) {
+    "flux1_dev_full" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280),
+        defaultDim = 1024,
+        baseSteps = 25,
+        defaultCfg = 3.5f,
+        isEditEngine = false
+    )
+    "realvis_xl_v5" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280),
+        defaultDim = 1024,
+        baseSteps = 30,
+        defaultCfg = 4.5f,
+        isEditEngine = false
+    )
+    "juggernaut_xl_v9" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280),
+        defaultDim = 1024,
+        baseSteps = 26,
+        defaultCfg = 5.0f,
+        isEditEngine = false
+    )
+    "epicrealism_xl" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280),
+        defaultDim = 1024,
+        baseSteps = 25,
+        defaultCfg = 4.5f,
+        isEditEngine = false
+    )
+    "proteus_v04" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280),
+        defaultDim = 1024,
+        baseSteps = 35,
+        defaultCfg = 5.0f,
+        isEditEngine = false
+    )
+    "kolors_new" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280),
+        defaultDim = 1024,
+        baseSteps = 28,
+        defaultCfg = 5.0f,
+        isEditEngine = false
+    )
     "sdxl_lightning_new" -> EngineProfile(
         supportedDims = listOf(768, 1024, 1280, 1536),
         defaultDim = 1024,
@@ -120,57 +162,29 @@ private fun getEngineProfile(pipelineKey: String): EngineProfile = when (pipelin
     "playground_v25_new" -> EngineProfile(
         supportedDims = listOf(768, 1024, 1280, 1536),
         defaultDim = 1024,
-        baseSteps = 25,
+        baseSteps = 28,
         defaultCfg = 3.0f,
         isEditEngine = false
     )
-    "kolors_new" -> EngineProfile(
-        supportedDims = listOf(768, 1024, 1280),
-        defaultDim = 1024,
-        baseSteps = 25,
-        defaultCfg = 5.0f,
-        isEditEngine = false
-    )
-    "flux1_lite_new", "flux1_dev_full" -> EngineProfile(
-        supportedDims = listOf(768, 1024, 1280),
-        defaultDim = 1024,
-        baseSteps = 24,
-        defaultCfg = 3.5f,
-        isEditEngine = false
-    )
-    "z_image_turbo", "flux2_klein" -> EngineProfile(
-        supportedDims = listOf(768, 1024, 1280),
-        defaultDim = 1024,
-        baseSteps = 8,
-        defaultCfg = 1.5f,
-        isEditEngine = false
-    )
-    "qwen_image_20b" -> EngineProfile(
-        supportedDims = listOf(768, 896, 1024),
-        defaultDim = 1024,
-        baseSteps = 25,
-        defaultCfg = 4.0f,
-        isEditEngine = false
-    )
     "omnigen_edit_new" -> EngineProfile(
-        supportedDims = listOf(512, 768, 896),
-        defaultDim = 768,
-        baseSteps = 25,
+        supportedDims = listOf(512, 768, 1024),
+        defaultDim = 1024,
+        baseSteps = 32,
         defaultCfg = 2.5f,
         isEditEngine = true
     )
-    "flux1_kontext", "qwen_image_edit_20b" -> EngineProfile(
+    "flux1_kontext_edit" -> EngineProfile(
         supportedDims = listOf(768, 896, 1024),
         defaultDim = 1024,
-        baseSteps = 20,
+        baseSteps = 28,
         defaultCfg = 2.5f,
         isEditEngine = true
     )
     else -> EngineProfile(
         supportedDims = listOf(768, 1024, 1280),
         defaultDim = 1024,
-        baseSteps = 20,
-        defaultCfg = 3.5f,
+        baseSteps = 25,
+        defaultCfg = 4.5f,
         isEditEngine = false
     )
 }
@@ -228,12 +242,27 @@ fun ImageStudioScreen(
         }
     }
 
-    var selectedModel by remember(isEditMode) {
-        mutableStateOf(availableModels.firstOrNull() ?: KaggleServerTemplate.ALL_MODELS.first { it.category == GeneratorCategory.IMAGE })
+    var selectedModel by remember {
+        mutableStateOf(
+            availableModels.firstOrNull()
+                ?: KaggleServerTemplate.ALL_MODELS.first { it.category == GeneratorCategory.IMAGE }
+        )
     }
     var selectedAspect by remember { mutableStateOf(aspectRatio) }
     var selectedQuality by remember { mutableStateOf(QualityPreset.Q_4K) }
     var copiedNotice by remember { mutableStateOf(false) }
+
+    LaunchedEffect(aspectRatio) {
+        selectedAspect = aspectRatio
+    }
+
+    LaunchedEffect(isEditMode) {
+        val firstMatch = availableModels.firstOrNull()
+        if (firstMatch != null && selectedModel.id !in availableModels.map { it.id }) {
+            selectedModel = firstMatch
+            copiedNotice = false
+        }
+    }
 
     val profile = remember(selectedModel) { getEngineProfile(selectedModel.pipelineKey) }
 
