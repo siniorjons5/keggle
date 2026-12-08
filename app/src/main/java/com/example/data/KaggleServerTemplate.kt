@@ -133,11 +133,11 @@ object KaggleServerTemplate {
             repoId = "diffusers/FLUX.1-dev-bnb-4bit",
             kaggleSlug = "flux1-dev-nf4",
             category = GeneratorCategory.IMAGE,
-            paramsBillion = "۱۲ میلیاردی + آداپتور بدون سانسور",
+            paramsBillion = "۱۲ میلیاردی + آداپتور بدون سانسور (وزن 1.15)",
             sizeInfo = "توزیع بهینه VRAM | تقریباً بدون سانسور (5%)",
             bestFor = "تصاویر فوق‌واقع‌گرایانه پزشکی، بافت پوست و جراحی با اتصال خودکار LoRA بدون سانسور",
             strengths = "بهترین گزینه برای رندرهای بالینی بی‌پرده با بالاترین دقت آناتومیک",
-            usageNotes = "Steps: 22-28 و CFG: 3.5 | در کگل LoRA بدون سانسور خودکار متصل می‌شود.",
+            usageNotes = "Steps: 22-28 و CFG: 3.5 | LoRA با وزن 1.15 خودکار متصل می‌شود.",
             pipelineKey = "flux1_dev_full"
         ),
         AiModelSpec(
@@ -194,14 +194,14 @@ object KaggleServerTemplate {
         ),
         AiModelSpec(
             id = "flux1_kontext_edit",
-            name = "FLUX.1-Kontext / Img2Img 4-Bit (سانسور: 35%)",
+            name = "FLUX.1-Kontext / Img2Img + LoRA (سانسور: 15%)",
             repoId = "black-forest-labs/FLUX.1-Kontext-dev",
             kaggleSlug = "flux-1-kontext-dev-diffusers",
             category = GeneratorCategory.IMAGE,
-            paramsBillion = "۱۲ میلیاردی ۴-بیتی (تخصصی ویرایش)",
-            sizeInfo = "کوانتایز NF4 روی T4 x2 | سانسور: 35%",
-            bestFor = "ویرایش حرفه‌ای عکس مرجع و تغییر جزئیات با حفظ ساختار اصلی",
-            strengths = "تشخیص خودکار Kontext یا Img2Img از روی فایل‌های مدل",
+            paramsBillion = "۱۲ میلیاردی ۴-بیتی + LoRA (تخصصی ویرایش)",
+            sizeInfo = "کوانتایز NF4 روی T4 x2 | سانسور پایین (15%)",
+            bestFor = "ویرایش حرفه‌ای عکس مرجع و تغییر جزئیات با حفظ ساختار اصلی و اتصال خودکار LoRA",
+            strengths = "تشخیص خودکار Kontext یا Img2Img + پشتیبانی از flux-uncensored-lora",
             usageNotes = "برای بهترین نتیجه از فضای شخصی کگل لود کنید | CFG: 2.5.",
             pipelineKey = "flux1_kontext_edit"
         ),
@@ -623,30 +623,7 @@ proc.wait()
     except Exception:
         media_pipe = FluxPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.float16)
 
-    # اتصال خودکار LoRA بدون سانسور (ابتدا جستجو در فضای شخصی کگل، سپس دانلود آنلاین)
-    lora_loaded = False
-    for root, dirs, files in os.walk("/kaggle/input", followlinks=True):
-        for f in files:
-            if f.endswith(".safetensors") and "uncensor" in (root + f).lower():
-                try:
-                    media_pipe.load_lora_weights(root, weight_name=f)
-                    print(f"🔓 LoRA بدون سانسور از فضای شخصی متصل شد: {f}")
-                    lora_loaded = True
-                    break
-                except Exception:
-                    pass
-        if lora_loaded:
-            break
-
-    if not lora_loaded:
-        for lora_repo in ["kenerateai/Flux-uncensored", "enhanceaiteam/Flux-uncensored-v2"]:
-            try:
-                media_pipe.load_lora_weights(lora_repo)
-                print(f"🔓 LoRA بدون سانسور آنلاین متصل شد: {lora_repo}")
-                lora_loaded = True
-                break
-            except Exception:
-                pass
+    attach_flux_uncensored_lora(media_pipe)
 
     if torch.cuda.device_count() >= 2:
         media_pipe.transformer.to("cuda:0")
@@ -833,6 +810,7 @@ proc.wait()
     )
     media_pipe.text_encoder.to(enc_dev)
     media_pipe.vae.to(device="cuda:0", dtype=torch.float32)
+    attach_flux_uncensored_lora(media_pipe)
     if hasattr(media_pipe, "enable_vae_tiling"):
         media_pipe.enable_vae_tiling()"""
 
@@ -964,7 +942,33 @@ LLM_SOURCE = None
 MEDIA_SOURCE = SELECTED_SOURCE
 tokenizer = None
 llm_model = None
+FLUX_LORA_ACTIVE = False
 print(f"🚀 حالت اختصاصی تصویر/ویدئو در {ENV_LABEL}: مدیریت بهینه حافظه فعال است.", flush=True)
+
+def attach_flux_uncensored_lora(pipe_obj):
+    global FLUX_LORA_ACTIVE
+    FLUX_LORA_ACTIVE = False
+    for root, dirs, files in os.walk("/kaggle/input", followlinks=True):
+        for f in files:
+            if f.endswith(".safetensors") and "uncensor" in (root + f).lower():
+                try:
+                    pipe_obj.load_lora_weights(root, weight_name=f, adapter_name="uncensored")
+                    pipe_obj.set_adapters(["uncensored"], adapter_weights=[1.15])
+                    FLUX_LORA_ACTIVE = True
+                    print(f"🔓 LoRA بدون سانسور از فضای شخصی متصل شد (وزن 1.15): {f}", flush=True)
+                    return
+                except Exception as e:
+                    print(f"⚠️ خطا در اتصال LoRA محلی ({f}): {e}", flush=True)
+
+    for lora_repo in ["kenerateai/Flux-uncensored", "enhanceaiteam/Flux-uncensored-v2"]:
+        try:
+            pipe_obj.load_lora_weights(lora_repo, adapter_name="uncensored")
+            pipe_obj.set_adapters(["uncensored"], adapter_weights=[1.15])
+            FLUX_LORA_ACTIVE = True
+            print(f"🔓 LoRA بدون سانسور آنلاین متصل شد (وزن 1.15): {lora_repo}", flush=True)
+            return
+        except Exception:
+            pass
 
 media_pipe = None
 def get_media_pipe():
@@ -1171,6 +1175,8 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
                 return kwargs
 
             JOBS[job_id]["progress"] = 15
+            lora_kwargs = {"joint_attention_kwargs": {"scale": 1.15}} if FLUX_LORA_ACTIVE else {}
+
             with torch.inference_mode():
                 if mode == "video":
                     from diffusers.utils import export_to_video
@@ -1220,7 +1226,8 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
                                 height=eh,
                                 num_inference_steps=steps,
                                 guidance_scale=2.5,
-                                callback_on_step_end=on_step
+                                callback_on_step_end=on_step,
+                                **lora_kwargs
                             ).images[0]
                         else:
                             img = pipe(
@@ -1229,33 +1236,46 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
                                 strength=0.75,
                                 num_inference_steps=steps,
                                 guidance_scale=3.5,
-                                callback_on_step_end=on_step
+                                callback_on_step_end=on_step,
+                                **lora_kwargs
                             ).images[0]
-                    elif ACTIVE_MODE_KEY == "flux1_dev_full" and torch.cuda.device_count() >= 2:
-                        enc_dev = "cuda:1"
-                        pipe.text_encoder.to(enc_dev)
-                        pipe.text_encoder_2.to(enc_dev)
-                        prompt_embeds, pooled_prompt_embeds, _ = pipe.encode_prompt(
-                            prompt=prompt.strip(),
-                            prompt_2=None,
-                            device=enc_dev,
-                            max_sequence_length=512
-                        )
-                        pipe.text_encoder_2.to("cpu")
-                        pipe.text_encoder.to("cpu")
-                        free_system_memory()
-                        p_embeds = prompt_embeds.to(device="cuda:0", dtype=torch.float16)
-                        pooled_embeds = pooled_prompt_embeds.to(device="cuda:0", dtype=torch.float16)
-                        img = pipe(
-                            prompt_embeds=p_embeds,
-                            pooled_prompt_embeds=pooled_embeds,
-                            width=w,
-                            height=h,
-                            num_inference_steps=steps,
-                            guidance_scale=cfg,
-                            callback_on_step_end=on_step
-                        ).images[0]
-                        del p_embeds, pooled_embeds, prompt_embeds, pooled_prompt_embeds
+                    elif ACTIVE_MODE_KEY == "flux1_dev_full":
+                        if torch.cuda.device_count() >= 2:
+                            enc_dev = "cuda:1"
+                            pipe.text_encoder.to(enc_dev)
+                            pipe.text_encoder_2.to(enc_dev)
+                            prompt_embeds, pooled_prompt_embeds, _ = pipe.encode_prompt(
+                                prompt=prompt.strip(),
+                                prompt_2=None,
+                                device=enc_dev,
+                                max_sequence_length=512
+                            )
+                            pipe.text_encoder_2.to("cpu")
+                            pipe.text_encoder.to("cpu")
+                            free_system_memory()
+                            p_embeds = prompt_embeds.to(device="cuda:0", dtype=torch.float16)
+                            pooled_embeds = pooled_prompt_embeds.to(device="cuda:0", dtype=torch.float16)
+                            img = pipe(
+                                prompt_embeds=p_embeds,
+                                pooled_prompt_embeds=pooled_embeds,
+                                width=w,
+                                height=h,
+                                num_inference_steps=steps,
+                                guidance_scale=cfg,
+                                callback_on_step_end=on_step,
+                                **lora_kwargs
+                            ).images[0]
+                            del p_embeds, pooled_embeds, prompt_embeds, pooled_prompt_embeds
+                        else:
+                            img = pipe(
+                                prompt=prompt.strip(),
+                                width=w,
+                                height=h,
+                                num_inference_steps=steps,
+                                guidance_scale=cfg,
+                                callback_on_step_end=on_step,
+                                **lora_kwargs
+                            ).images[0]
                     elif ACTIVE_MODE_KEY == "sdxl_lightning_new":
                         img = pipe(prompt=prompt, width=w, height=h, num_inference_steps=4, guidance_scale=0.0, callback_on_step_end=on_step).images[0]
                     elif ACTIVE_MODE_KEY in ("realvis_xl_v5", "juggernaut_xl_v9", "epicrealism_xl", "proteus_v04", "kolors_new"):
