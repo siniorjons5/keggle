@@ -93,11 +93,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.TEXT }?.id
                 }
 
+            val resolvedImageServerId = selImageId
+                ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.IMAGE }?.id
+            val activeImageModelId = savedDynamicServers.find { it.id == resolvedImageServerId }?.modelId
+            val (initImgSteps, initImgCfg) = defaultImageParamsForModel(activeImageModelId, isEdit = false)
+
             _uiState.update {
                 it.copy(
                     dynamicServers = savedDynamicServers,
                     selectedTextServerId = resolvedTextServerId,
-                    selectedImageServerId = selImageId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.IMAGE }?.id,
+                    selectedImageServerId = resolvedImageServerId,
                     selectedVideoServerId = selVideoId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.VIDEO }?.id,
                     textServerUrlInput = saved.textUrl,
                     imageServerUrlInput = saved.imageUrl,
@@ -105,6 +110,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     textConnectedUrl = saved.textUrl,
                     imageConnectedUrl = saved.imageUrl,
                     videoConnectedUrl = saved.videoUrl,
+                    imageSteps = initImgSteps,
+                    imageCfg = initImgCfg,
                     appDefaultSettings = loadedDefaults,
                     geminiSettings = loadedGemini,
                     geminiUsageStats = loadedGeminiUsage,
@@ -126,6 +133,22 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun emitMessage(message: String) {
         _snackbarEvents.tryEmit(message)
+    }
+
+    private fun defaultImageParamsForModel(modelId: String?, isEdit: Boolean): Pair<Int, Float> {
+        return when (modelId) {
+            "realvis_xl_v5" -> 30 to 4.5f
+            "juggernaut_xl_v9" -> 26 to 5.0f
+            "epicrealism_xl" -> 25 to 4.5f
+            "proteus_v04" -> 35 to 5.0f
+            "kolors_new" -> 28 to 5.0f
+            "omnigen_edit_new" -> 32 to 2.5f
+            "flux1_kontext_edit" -> 28 to 2.5f
+            "flux1_dev_full" -> 25 to 3.5f
+            "sdxl_lightning_new" -> 4 to 0.0f
+            "playground_v25_new" -> 28 to 3.0f
+            else -> if (isEdit) (28 to 2.5f) else (25 to 3.5f)
+        }
     }
 
     fun updatePendingServerUrlInput(url: String) {
@@ -172,6 +195,18 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     GeneratorCategory.VIDEO -> StudioTab.VIDEO
                 }
 
+                val isEditModel = model.id == "omnigen_edit_new" || model.id == "flux1_kontext_edit"
+                val nextImageSubTab = if (model.category == GeneratorCategory.IMAGE && isEditModel) {
+                    ImageSubTab.EDIT
+                } else {
+                    _uiState.value.imageSubTab
+                }
+                val (nextSteps, nextCfg) = if (model.category == GeneratorCategory.IMAGE) {
+                    defaultImageParamsForModel(model.id, nextImageSubTab == ImageSubTab.EDIT)
+                } else {
+                    _uiState.value.imageSteps to _uiState.value.imageCfg
+                }
+
                 _uiState.update {
                     it.copy(
                         isVerifyingServerUrl = false,
@@ -181,6 +216,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         selectedImageServerId = newSelImage,
                         selectedVideoServerId = newSelVideo,
                         currentTab = targetTab,
+                        imageSubTab = nextImageSubTab,
+                        imageSteps = nextSteps,
+                        imageCfg = nextCfg,
                         connectionMessage = "✅ ${newServer.getBadgeTitle()} متصل شد!"
                     )
                 }
@@ -194,7 +232,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         connectionMessage = "اتصال به آدرس واردشده برقرار نشد: ${err.message}"
                     )
                 }
-                emitMessage("سرور در دسترس نیست؛ مطمئن شوید کد در کگل اجرا شده و لینک سبز ظاهر شده است.")
+                emitMessage("سرور در دسترس نیست؛ مطمئن شوید کد در کگل یا کولب اجرا شده و لینک سبز ظاهر شده است.")
             }
         }
     }
@@ -206,11 +244,26 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val newSelImage = if (server.category == GeneratorCategory.IMAGE) server.id else s.selectedImageServerId
             val newSelVideo = if (server.category == GeneratorCategory.VIDEO) server.id else s.selectedVideoServerId
 
+            val isEditModel = server.modelId == "omnigen_edit_new" || server.modelId == "flux1_kontext_edit"
+            val nextSubTab = if (server.category == GeneratorCategory.IMAGE && isEditModel) {
+                ImageSubTab.EDIT
+            } else {
+                s.imageSubTab
+            }
+            val (nextSteps, nextCfg) = if (server.category == GeneratorCategory.IMAGE) {
+                defaultImageParamsForModel(server.modelId, nextSubTab == ImageSubTab.EDIT)
+            } else {
+                s.imageSteps to s.imageCfg
+            }
+
             _uiState.update {
                 it.copy(
                     selectedTextServerId = newSelText,
                     selectedImageServerId = newSelImage,
-                    selectedVideoServerId = newSelVideo
+                    selectedVideoServerId = newSelVideo,
+                    imageSubTab = nextSubTab,
+                    imageSteps = nextSteps,
+                    imageCfg = nextCfg
                 )
             }
             preferences.saveDynamicServers(s.dynamicServers, newSelText, newSelImage, newSelVideo)
@@ -315,7 +368,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val videoNorm = apiClient.normalizeBaseUrl(state.videoServerUrlInput)
 
         if (textNorm == null && imageNorm == null && videoNorm == null) {
-            val msg = "حداقل یکی از آدرس‌های سرور Kaggle را وارد کنید."
+            val msg = "حداقل یکی از آدرس‌های سرور Kaggle یا Colab را وارد کنید."
             _uiState.update {
                 it.copy(
                     connectionStatus = ConnectionStatus.DISCONNECTED,
@@ -464,11 +517,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             emitMessage(appString(R.string.bridge_empty_error))
             return
         }
+        val activeImageModelId = _uiState.value.dynamicServers
+            .find { it.id == _uiState.value.selectedImageServerId }?.modelId
+        val (steps, cfg) = defaultImageParamsForModel(activeImageModelId, isEdit = false)
+
         _uiState.update {
             it.copy(
                 currentTab = StudioTab.IMAGE,
                 imageSubTab = ImageSubTab.GENERATE,
-                imageCfg = 3.5f,
+                imageSteps = steps,
+                imageCfg = cfg,
                 imagePersianPrompt = idea,
                 imageError = null
             )
@@ -946,7 +1004,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        // مسیر ۲: اتصال به سرورهای Kaggle
+        // مسیر ۲: اتصال به سرورهای Kaggle / Colab
         val baseUrl = resolveTextBaseUrl() ?: return
 
         val memoryPayload = extractSaveCommandPayload(text)
@@ -1092,10 +1150,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectImageSubTab(subTab: ImageSubTab) {
-        val defaultCfg = if (subTab == ImageSubTab.EDIT) 2.5f else 3.5f
+        val activeImageModelId = _uiState.value.dynamicServers
+            .find { it.id == _uiState.value.selectedImageServerId }?.modelId
+        val (defaultSteps, defaultCfg) = defaultImageParamsForModel(
+            modelId = activeImageModelId,
+            isEdit = (subTab == ImageSubTab.EDIT)
+        )
         _uiState.update {
             it.copy(
                 imageSubTab = subTab,
+                imageSteps = defaultSteps,
                 imageCfg = defaultCfg,
                 imageError = null
             )
@@ -1526,12 +1590,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     maxDimension = 1024
                 )
                 if (picked != null) {
+                    val activeImageModelId = _uiState.value.dynamicServers
+                        .find { it.id == _uiState.value.selectedImageServerId }?.modelId
+                    val (editSteps, editCfg) = defaultImageParamsForModel(activeImageModelId, isEdit = true)
                     _uiState.update {
                         it.copy(
                             isRecoveryOpen = false,
                             currentTab = StudioTab.IMAGE,
                             imageSubTab = ImageSubTab.EDIT,
-                            imageCfg = 2.5f,
+                            imageSteps = editSteps,
+                            imageCfg = editCfg,
                             editReferenceImage = picked
                         )
                     }
