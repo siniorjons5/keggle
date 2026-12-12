@@ -1212,8 +1212,58 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             emitMessage(appString(R.string.bridge_empty_error))
             return
         }
-        val textServerUrl = resolveTextBaseUrl() ?: return
         val target = if (_uiState.value.imageSubTab == ImageSubTab.EDIT) "flux_edit" else "flux_generate"
+
+        if (_uiState.value.selectedTextServerId == GEMINI_DIRECT_SERVER_ID) {
+            val gSettings = _uiState.value.geminiSettings
+            val allKeys = gSettings.resolvedKeys()
+            if (allKeys.isEmpty()) {
+                openGeminiSettings()
+                emitMessage("ابتدا کلید API گوگل را اضافه کنید.")
+                return
+            }
+            val sysHint = if (target == "flux_edit") {
+                "Convert this Persian image-editing instruction into a precise English editing command. Output ONLY the English command with no extra text."
+            } else {
+                "You are an expert Persian-to-English photographic prompt engineer. Convert the Persian description into a rich, ultra-detailed English image prompt. Output ONLY the final English prompt with no explanation."
+            }
+            val startIdx = gSettings.activeKeyIndex.coerceIn(0, allKeys.lastIndex)
+            viewModelScope.launch {
+                _uiState.update { it.copy(isImageTranslating = true, imageError = null) }
+                val res = geminiClient.sendChatWithFallback(
+                    apiKeys = allKeys,
+                    startIndex = startIdx,
+                    modelName = gSettings.modelName,
+                    message = persian,
+                    history = emptyList(),
+                    systemPrompt = sysHint,
+                    webSearch = false,
+                    temperature = 0.5f,
+                    topP = 0.9f,
+                    maxTokens = 350
+                )
+                res.onSuccess { gReply ->
+                    val updatedUsage = preferences.recordGeminiUsage(gReply.totalTokensUsed)
+                    _uiState.update {
+                        it.copy(
+                            imageEnglishPrompt = gReply.reply.trim(),
+                            isImageTranslating = false,
+                            geminiUsageStats = updatedUsage
+                        )
+                    }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isImageTranslating = false,
+                            imageError = err.message ?: "خطا در ترجمه پرامپت با Gemini"
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        val textServerUrl = resolveTextBaseUrl() ?: return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isImageTranslating = true, imageError = null) }
@@ -1406,6 +1456,51 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             emitMessage(appString(R.string.bridge_empty_error))
             return
         }
+
+        if (_uiState.value.selectedTextServerId == GEMINI_DIRECT_SERVER_ID) {
+            val gSettings = _uiState.value.geminiSettings
+            val allKeys = gSettings.resolvedKeys()
+            if (allKeys.isEmpty()) {
+                openGeminiSettings()
+                emitMessage("ابتدا کلید API گوگل را اضافه کنید.")
+                return
+            }
+            val startIdx = gSettings.activeKeyIndex.coerceIn(0, allKeys.lastIndex)
+            viewModelScope.launch {
+                _uiState.update { it.copy(isVideoTranslating = true, videoError = null) }
+                val res = geminiClient.sendChatWithFallback(
+                    apiKeys = allKeys,
+                    startIndex = startIdx,
+                    modelName = gSettings.modelName,
+                    message = persian,
+                    history = emptyList(),
+                    systemPrompt = "Convert this Persian description into a dynamic, cinematic English video prompt describing motion and camera movement. Output ONLY the final English prompt with no explanation.",
+                    webSearch = false,
+                    temperature = 0.5f,
+                    topP = 0.9f,
+                    maxTokens = 350
+                )
+                res.onSuccess { gReply ->
+                    val updatedUsage = preferences.recordGeminiUsage(gReply.totalTokensUsed)
+                    _uiState.update {
+                        it.copy(
+                            videoEnglishPrompt = gReply.reply.trim(),
+                            isVideoTranslating = false,
+                            geminiUsageStats = updatedUsage
+                        )
+                    }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isVideoTranslating = false,
+                            videoError = err.message ?: "خطا در ترجمه پرامپت ویدئو با Gemini"
+                        )
+                    }
+                }
+            }
+            return
+        }
+
         val textServerUrl = resolveTextBaseUrl() ?: return
 
         viewModelScope.launch {

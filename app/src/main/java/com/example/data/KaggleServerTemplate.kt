@@ -624,10 +624,14 @@ proc.wait()
         media_pipe = FluxPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.float16)
 
     attach_flux_uncensored_lora(media_pipe)
+    unify_pipeline_dtype(media_pipe, torch.float16)
 
     if torch.cuda.device_count() >= 2:
-        media_pipe.transformer.to("cuda:0")
-        media_pipe.vae.to(device="cuda:0", dtype=torch.float32)
+        try:
+            media_pipe.transformer.to("cuda:0")
+        except Exception:
+            pass
+        media_pipe.vae.to(device="cuda:0", dtype=torch.float16)
     else:
         media_pipe.enable_model_cpu_offload()
     if hasattr(media_pipe, "enable_vae_tiling"):
@@ -808,9 +812,10 @@ proc.wait()
         torch_dtype=torch.float16,
         low_cpu_mem_usage=True
     )
-    media_pipe.text_encoder.to(enc_dev)
-    media_pipe.vae.to(device="cuda:0", dtype=torch.float32)
+    media_pipe.text_encoder.to(device=enc_dev, dtype=torch.float16)
+    media_pipe.vae.to(device="cuda:0", dtype=torch.float16)
     attach_flux_uncensored_lora(media_pipe)
+    unify_pipeline_dtype(media_pipe, torch.float16)
     if hasattr(media_pipe, "enable_vae_tiling"):
         media_pipe.enable_vae_tiling()"""
 
@@ -826,6 +831,7 @@ proc.wait()
         torch_dtype=torch.float16,
         variant="fp16"
     ).to("cuda:0")
+    unify_pipeline_dtype(media_pipe, torch.float16)
     media_pipe.scheduler = EulerDiscreteScheduler.from_config(media_pipe.scheduler.config, timestep_spacing="trailing")"""
 
             "playground_v25_new" -> """
@@ -834,7 +840,8 @@ proc.wait()
         MEDIA_SOURCE,
         torch_dtype=torch.float16,
         variant="fp16"
-    ).to("cuda:0")"""
+    ).to("cuda:0")
+    unify_pipeline_dtype(media_pipe, torch.float16)"""
 
             "wan_t2v" -> """
     from diffusers import WanPipeline
@@ -945,6 +952,51 @@ llm_model = None
 FLUX_LORA_ACTIVE = False
 print(f"🚀 حالت اختصاصی تصویر/ویدئو در {ENV_LABEL}: مدیریت بهینه حافظه فعال است.", flush=True)
 
+def unify_pipeline_dtype(pipe_obj, target_dtype=torch.float16):
+    if pipe_obj is None:
+        return pipe_obj
+    # یکسان‌سازی کامل نوع داده تمام بخش‌ها برای رفع خطای Input type (c10::Half) and bias type (float)
+    for attr in ("vae", "text_encoder", "text_encoder_2", "text_encoder_3"):
+        mod = getattr(pipe_obj, attr, None)
+        if mod is None:
+            continue
+        is_q = bool(getattr(mod, "is_quantized", False) or getattr(mod, "quantization_method", None))
+        if not is_q:
+            try:
+                mod.to(dtype=target_dtype)
+            except Exception:
+                pass
+        for _, param in mod.named_parameters():
+            if param.dtype == torch.float32 and param.device.type != "meta":
+                param.data = param.data.to(target_dtype)
+        for _, buf in mod.named_buffers():
+            if buf.dtype == torch.float32 and buf.device.type != "meta":
+                buf.data = buf.data.to(target_dtype)
+
+    # هم‌ترازسازی دقیق بایاس‌ها و بافرهای float32 در transformer و unet (بدون دست زدن به وزن‌های 4-bit NF4)
+    for attr in ("transformer", "unet"):
+        mod = getattr(pipe_obj, attr, None)
+        if mod is None:
+            continue
+        is_q = bool(getattr(mod, "is_quantized", False) or getattr(mod, "quantization_method", None))
+        if not is_q:
+            try:
+                mod.to(dtype=target_dtype)
+            except Exception:
+                pass
+        for _, param in mod.named_parameters():
+            if param.dtype == torch.float32 and param.device.type != "meta":
+                param.data = param.data.to(target_dtype)
+        for _, buf in mod.named_buffers():
+            if buf.dtype == torch.float32 and buf.device.type != "meta":
+                buf.data = buf.data.to(target_dtype)
+    if getattr(pipe_obj, "vae", None) is not None:
+        try:
+            pipe_obj.vae.to(dtype=target_dtype)
+        except Exception:
+            pass
+    return pipe_obj
+
 def attach_flux_uncensored_lora(pipe_obj):
     global FLUX_LORA_ACTIVE
     FLUX_LORA_ACTIVE = False
@@ -954,6 +1006,7 @@ def attach_flux_uncensored_lora(pipe_obj):
                 try:
                     pipe_obj.load_lora_weights(root, weight_name=f, adapter_name="uncensored")
                     pipe_obj.set_adapters(["uncensored"], adapter_weights=[1.15])
+                    unify_pipeline_dtype(pipe_obj, torch.float16)
                     FLUX_LORA_ACTIVE = True
                     print(f"🔓 LoRA بدون سانسور از فضای شخصی متصل شد (وزن 1.15): {f}", flush=True)
                     return
@@ -964,6 +1017,7 @@ def attach_flux_uncensored_lora(pipe_obj):
         try:
             pipe_obj.load_lora_weights(lora_repo, adapter_name="uncensored")
             pipe_obj.set_adapters(["uncensored"], adapter_weights=[1.15])
+            unify_pipeline_dtype(pipe_obj, torch.float16)
             FLUX_LORA_ACTIVE = True
             print(f"🔓 LoRA بدون سانسور آنلاین متصل شد (وزن 1.15): {lora_repo}", flush=True)
             return
