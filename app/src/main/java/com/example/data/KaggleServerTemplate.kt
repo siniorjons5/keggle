@@ -613,31 +613,104 @@ proc.wait()
 
         val mediaLoaderBlock = when (selectedModel.pipelineKey) {
             "flux1_dev_full" -> """
-    from diffusers import FluxPipeline
-    try:
-        media_pipe = FluxPipeline.from_pretrained(
-            MEDIA_SOURCE,
-            torch_dtype=torch.float16,
-            local_files_only=(LOAD_IS_LOCAL)
-        )
-    except Exception:
-        media_pipe = FluxPipeline.from_pretrained(MEDIA_SOURCE, torch_dtype=torch.float16)
+    from diffusers import FluxPipeline, FluxTransformer2DModel
+    from transformers import BitsAndBytesConfig, T5EncoderModel
 
-    attach_flux_uncensored_lora(media_pipe)
-    unify_pipeline_dtype(media_pipe, torch.float16)
+    log_mem("قبل از لود FLUX")
+    quant_config = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_compute_dtype=torch.float16
+    )
+    gpu_count = torch.cuda.device_count()
+    enc_dev = "cuda:1" if gpu_count >= 2 else "cuda:0"
+    media_pipe = None
+    transformer = None
+    text_encoder_2 = None
 
-    if torch.cuda.device_count() >= 2:
+    if gpu_count >= 2:
         try:
-            media_pipe.transformer.to("cuda:0")
-        except Exception:
-            pass
-        media_pipe.vae.to(device="cuda:0", dtype=torch.float16)
-    else:
-        media_pipe.enable_model_cpu_offload()
+            t_kwargs = dict(
+                subfolder="transformer",
+                torch_dtype=torch.float16,
+                device_map={"": "cuda:0"},
+                low_cpu_mem_usage=True,
+                local_files_only=(LOAD_IS_LOCAL)
+            )
+            if not _subfolder_is_prequantized(MEDIA_SOURCE, "transformer"):
+                t_kwargs["quantization_config"] = quant_config
+            transformer = FluxTransformer2DModel.from_pretrained(MEDIA_SOURCE, **t_kwargs)
+            free_system_memory()
+            log_mem("بعد از لود Transformer")
+
+            te2_kwargs = dict(
+                subfolder="text_encoder_2",
+                torch_dtype=torch.float16,
+                device_map={"": enc_dev},
+                low_cpu_mem_usage=True,
+                local_files_only=(LOAD_IS_LOCAL)
+            )
+            if not _subfolder_is_prequantized(MEDIA_SOURCE, "text_encoder_2"):
+                te2_kwargs["quantization_config"] = quant_config
+            text_encoder_2 = T5EncoderModel.from_pretrained(MEDIA_SOURCE, **te2_kwargs)
+            free_system_memory()
+            log_mem("بعد از لود T5")
+
+            media_pipe = FluxPipeline.from_pretrained(
+                MEDIA_SOURCE,
+                transformer=transformer,
+                text_encoder_2=text_encoder_2,
+                torch_dtype=torch.float16,
+                low_cpu_mem_usage=True,
+                local_files_only=(LOAD_IS_LOCAL)
+            )
+        except Exception as e:
+            print(f"⚠️ بارگذاری چندگانه روی ۲ GPU ناموفق بود، تلاش با حالت تک‌مسیره: {e}", flush=True)
+            media_pipe = None
+            del transformer, text_encoder_2
+            transformer = None
+            text_encoder_2 = None
+            free_system_memory()
+
+    if media_pipe is None:
+        try:
+            media_pipe = FluxPipeline.from_pretrained(
+                MEDIA_SOURCE,
+                torch_dtype=torch.float16,
+                low_cpu_mem_usage=True,
+                local_files_only=(LOAD_IS_LOCAL)
+            )
+        except (OSError, FileNotFoundError) as e:
+            if not LOAD_IS_LOCAL:
+                raise
+            print(f"⚠️ فایل محلی کامل نبود، دانلود از مخزن اصلی: {e}", flush=True)
+            media_pipe = FluxPipeline.from_pretrained(
+                MEDIA_SOURCE,
+                torch_dtype=torch.float16,
+                low_cpu_mem_usage=True
+            )
+        if gpu_count < 2:
+            media_pipe.enable_model_cpu_offload()
+
+    flux_dtype = detect_flux_dtype(media_pipe, default_dtype=torch.float16)
+    FLUX_COMPUTE_DTYPE = flux_dtype
+    unify_pipeline_dtype(media_pipe, flux_dtype)
+    if gpu_count >= 2:
+        if getattr(media_pipe, "vae", None) is not None and not is_bnb_quantized(media_pipe.vae):
+            media_pipe.vae.to(device="cuda:0", dtype=flux_dtype)
+        if getattr(media_pipe, "text_encoder", None) is not None and not is_bnb_quantized(media_pipe.text_encoder):
+            media_pipe.text_encoder.to(device=enc_dev, dtype=flux_dtype)
+        if getattr(media_pipe, "text_encoder_2", None) is not None and not is_bnb_quantized(media_pipe.text_encoder_2):
+            media_pipe.text_encoder_2.to(device=enc_dev, dtype=flux_dtype)
+
+    attach_flux_uncensored_lora(media_pipe, target_dtype=flux_dtype)
     if hasattr(media_pipe, "enable_vae_tiling"):
         media_pipe.enable_vae_tiling()
+    if hasattr(media_pipe, "enable_vae_slicing"):
+        media_pipe.enable_vae_slicing()
     if hasattr(media_pipe, "enable_attention_slicing"):
-        media_pipe.enable_attention_slicing("max")"""
+        media_pipe.enable_attention_slicing("max")
+    log_mem(f"آماده (dtype={flux_dtype})")"""
 
             "realvis_xl_v5" -> """
     from diffusers import DiffusionPipeline, AutoencoderKL, DPMSolverMultistepScheduler
@@ -775,6 +848,7 @@ proc.wait()
             "flux1_kontext_edit" -> """
     from transformers import BitsAndBytesConfig, T5EncoderModel
     from diffusers import FluxTransformer2DModel
+    log_mem("قبل از لود FLUX Edit")
     quant_config = BitsAndBytesConfig(
         load_in_4bit=True,
         bnb_4bit_quant_type="nf4",
@@ -782,24 +856,28 @@ proc.wait()
     )
     idx_file = os.path.join(MEDIA_SOURCE, "model_index.json")
     is_kontext = os.path.exists(idx_file) and ("Kontext" in open(idx_file, "r", encoding="utf-8").read())
-    transformer = FluxTransformer2DModel.from_pretrained(
-        MEDIA_SOURCE,
+    t_kwargs = dict(
         subfolder="transformer",
-        quantization_config=quant_config,
         torch_dtype=torch.float16,
         device_map={"": "cuda:0"},
-        low_cpu_mem_usage=True
+        low_cpu_mem_usage=True,
+        local_files_only=(LOAD_IS_LOCAL)
     )
+    if not _subfolder_is_prequantized(MEDIA_SOURCE, "transformer"):
+        t_kwargs["quantization_config"] = quant_config
+    transformer = FluxTransformer2DModel.from_pretrained(MEDIA_SOURCE, **t_kwargs)
     free_system_memory()
     enc_dev = "cuda:1" if torch.cuda.device_count() >= 2 else "cuda:0"
-    text_encoder_2 = T5EncoderModel.from_pretrained(
-        MEDIA_SOURCE,
+    te2_kwargs = dict(
         subfolder="text_encoder_2",
-        quantization_config=quant_config,
         torch_dtype=torch.float16,
         device_map={"": enc_dev},
-        low_cpu_mem_usage=True
+        low_cpu_mem_usage=True,
+        local_files_only=(LOAD_IS_LOCAL)
     )
+    if not _subfolder_is_prequantized(MEDIA_SOURCE, "text_encoder_2"):
+        te2_kwargs["quantization_config"] = quant_config
+    text_encoder_2 = T5EncoderModel.from_pretrained(MEDIA_SOURCE, **te2_kwargs)
     free_system_memory()
     if is_kontext:
         from diffusers import FluxKontextPipeline as FluxEditCls
@@ -810,14 +888,22 @@ proc.wait()
         transformer=transformer,
         text_encoder_2=text_encoder_2,
         torch_dtype=torch.float16,
-        low_cpu_mem_usage=True
+        low_cpu_mem_usage=True,
+        local_files_only=(LOAD_IS_LOCAL)
     )
-    media_pipe.text_encoder.to(device=enc_dev, dtype=torch.float16)
-    media_pipe.vae.to(device="cuda:0", dtype=torch.float16)
-    attach_flux_uncensored_lora(media_pipe)
-    unify_pipeline_dtype(media_pipe, torch.float16)
+    flux_dtype = detect_flux_dtype(media_pipe, default_dtype=torch.float16)
+    FLUX_COMPUTE_DTYPE = flux_dtype
+    unify_pipeline_dtype(media_pipe, flux_dtype)
+    if getattr(media_pipe, "text_encoder", None) is not None and not is_bnb_quantized(media_pipe.text_encoder):
+        media_pipe.text_encoder.to(device=enc_dev, dtype=flux_dtype)
+    if getattr(media_pipe, "vae", None) is not None and not is_bnb_quantized(media_pipe.vae):
+        media_pipe.vae.to(device="cuda:0", dtype=flux_dtype)
+    attach_flux_uncensored_lora(media_pipe, target_dtype=flux_dtype)
     if hasattr(media_pipe, "enable_vae_tiling"):
-        media_pipe.enable_vae_tiling()"""
+        media_pipe.enable_vae_tiling()
+    if hasattr(media_pipe, "enable_vae_slicing"):
+        media_pipe.enable_vae_slicing()
+    log_mem(f"آماده (Edit dtype={flux_dtype})")"""
 
             "sdxl_lightning_new" -> """
     from diffusers import StableDiffusionXLPipeline, UNet2DConditionModel, EulerDiscreteScheduler
@@ -950,83 +1036,188 @@ MEDIA_SOURCE = SELECTED_SOURCE
 tokenizer = None
 llm_model = None
 FLUX_LORA_ACTIVE = False
+FLUX_COMPUTE_DTYPE = torch.float16
 print(f"🚀 حالت اختصاصی تصویر/ویدئو در {ENV_LABEL}: مدیریت بهینه حافظه فعال است.", flush=True)
+
+def _available_ram_gb():
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / (1024 * 1024)
+    except Exception:
+        pass
+    return 16.0
+
+def log_mem(stage: str = ""):
+    try:
+        ram_free = _available_ram_gb()
+        gpu_parts = []
+        if torch.cuda.is_available():
+            for i in range(torch.cuda.device_count()):
+                alloc = torch.cuda.memory_allocated(i) / (1024 ** 3)
+                resv = torch.cuda.memory_reserved(i) / (1024 ** 3)
+                gpu_parts.append(f"GPU{i}:{alloc:.1f}/{resv:.1f}GB")
+        gpu_str = " | ".join(gpu_parts) if gpu_parts else "NoGPU"
+        print(f"📊 حافظه [{stage}]: RAM آزاد={ram_free:.1f}GB | {gpu_str}", flush=True)
+    except Exception:
+        pass
+
+def _is_quantized_param(param) -> bool:
+    cls_name = type(param).__name__
+    if any(k in cls_name for k in ("4bit", "8bit", "Params4bit", "Int8Params")):
+        return True
+    if getattr(param, "bnb_quantized", False) or hasattr(param, "quant_state"):
+        return True
+    return False
+
+def is_bnb_quantized(mod) -> bool:
+    if mod is None:
+        return False
+    if bool(getattr(mod, "is_quantized", False) or getattr(mod, "quantization_method", None)):
+        return True
+    try:
+        for sub in mod.modules():
+            sub_cls = type(sub).__name__
+            if any(k in sub_cls for k in ("Linear4bit", "Linear8bit", "Params4bit", "Bnb")):
+                return True
+        for p in mod.parameters():
+            if _is_quantized_param(p):
+                return True
+    except Exception:
+        pass
+    return False
+
+def _subfolder_is_prequantized(src: str, subfolder: str) -> bool:
+    try:
+        if os.path.isdir(src):
+            cfg_path = os.path.join(src, subfolder, "config.json")
+            if os.path.exists(cfg_path):
+                with open(cfg_path, "r", encoding="utf-8") as f:
+                    return "quantization_config" in json.load(f)
+            return False
+        low = src.lower()
+        if any(k in low for k in ("bnb-4bit", "bnb_4bit", "4bit", "nf4", "8bit")):
+            return True
+        from huggingface_hub import hf_hub_download
+        cfg_path = hf_hub_download(src, f"{subfolder}/config.json")
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            return "quantization_config" in json.load(f)
+    except Exception:
+        return False
+
+def detect_flux_dtype(pipe_obj, default_dtype=torch.float16):
+    try:
+        tr = getattr(pipe_obj, "transformer", None)
+        if tr is not None:
+            for sub in tr.modules():
+                cd = getattr(sub, "compute_dtype", None)
+                if cd in (torch.float16, torch.bfloat16):
+                    return cd
+            cfg_q = getattr(getattr(tr, "config", None), "quantization_config", None)
+            if isinstance(cfg_q, dict):
+                cd_str = str(cfg_q.get("bnb_4bit_compute_dtype", "")).lower()
+                if "bfloat16" in cd_str:
+                    return torch.bfloat16
+                if "float16" in cd_str:
+                    return torch.float16
+            elif cfg_q is not None:
+                cd_val = getattr(cfg_q, "bnb_4bit_compute_dtype", None)
+                if cd_val in (torch.float16, torch.bfloat16):
+                    return cd_val
+    except Exception:
+        pass
+    return default_dtype
+
+def _module_device(mod, fallback="cuda:0") -> str:
+    try:
+        for p in mod.parameters():
+            if p.device.type != "meta":
+                return str(p.device)
+    except Exception:
+        pass
+    return fallback
 
 def unify_pipeline_dtype(pipe_obj, target_dtype=torch.float16):
     if pipe_obj is None:
         return pipe_obj
-    # یکسان‌سازی کامل نوع داده تمام بخش‌ها برای رفع خطای Input type (c10::Half) and bias type (float)
-    for attr in ("vae", "text_encoder", "text_encoder_2", "text_encoder_3"):
+    # یکسان‌سازی ایمن نوع داده برای رفع خطای Input type (c10::Half) and bias type (float)
+    # بدون دست‌زدن به وزن‌های کوانتایز‌شده 4-bit/8-bit (Params4bit / Linear4bit)
+    for attr in ("vae", "text_encoder", "text_encoder_2", "text_encoder_3", "transformer", "unet"):
         mod = getattr(pipe_obj, attr, None)
         if mod is None:
             continue
-        is_q = bool(getattr(mod, "is_quantized", False) or getattr(mod, "quantization_method", None))
+        is_q = is_bnb_quantized(mod)
         if not is_q:
             try:
                 mod.to(dtype=target_dtype)
             except Exception:
                 pass
-        for _, param in mod.named_parameters():
-            if param.dtype == torch.float32 and param.device.type != "meta":
-                param.data = param.data.to(target_dtype)
-        for _, buf in mod.named_buffers():
-            if buf.dtype == torch.float32 and buf.device.type != "meta":
-                buf.data = buf.data.to(target_dtype)
-
-    # هم‌ترازسازی دقیق بایاس‌ها و بافرهای float32 در transformer و unet (بدون دست زدن به وزن‌های 4-bit NF4)
-    for attr in ("transformer", "unet"):
-        mod = getattr(pipe_obj, attr, None)
-        if mod is None:
             continue
-        is_q = bool(getattr(mod, "is_quantized", False) or getattr(mod, "quantization_method", None))
-        if not is_q:
-            try:
-                mod.to(dtype=target_dtype)
-            except Exception:
-                pass
-        for _, param in mod.named_parameters():
-            if param.dtype == torch.float32 and param.device.type != "meta":
-                param.data = param.data.to(target_dtype)
-        for _, buf in mod.named_buffers():
-            if buf.dtype == torch.float32 and buf.device.type != "meta":
-                buf.data = buf.data.to(target_dtype)
-    if getattr(pipe_obj, "vae", None) is not None:
         try:
-            pipe_obj.vae.to(dtype=target_dtype)
-        except Exception:
-            pass
+            with torch.no_grad():
+                for _, param in mod.named_parameters():
+                    if _is_quantized_param(param):
+                        continue
+                    if param.device.type == "meta" or not param.is_floating_point():
+                        continue
+                    if param.dtype == torch.float32:
+                        param.data = param.data.to(dtype=target_dtype)
+                for _, buf in mod.named_buffers():
+                    if buf.device.type == "meta" or not buf.is_floating_point():
+                        continue
+                    if buf.dtype == torch.float32:
+                        buf.data = buf.data.to(dtype=target_dtype)
+        except Exception as e:
+            print(f"⚠️ خطای جزئی در هم‌ترازسازی {attr}: {e}", flush=True)
     return pipe_obj
 
-def attach_flux_uncensored_lora(pipe_obj):
+def attach_flux_uncensored_lora(pipe_obj, target_dtype=torch.float16):
     global FLUX_LORA_ACTIVE
     FLUX_LORA_ACTIVE = False
+    if os.environ.get("DISABLE_FLUX_LORA") == "1":
+        return
+    free_system_memory()
     for root, dirs, files in os.walk("/kaggle/input", followlinks=True):
         for f in files:
             if f.endswith(".safetensors") and "uncensor" in (root + f).lower():
                 try:
                     pipe_obj.load_lora_weights(root, weight_name=f, adapter_name="uncensored")
                     pipe_obj.set_adapters(["uncensored"], adapter_weights=[1.15])
-                    unify_pipeline_dtype(pipe_obj, torch.float16)
+                    unify_pipeline_dtype(pipe_obj, target_dtype)
                     FLUX_LORA_ACTIVE = True
                     print(f"🔓 LoRA بدون سانسور از فضای شخصی متصل شد (وزن 1.15): {f}", flush=True)
                     return
                 except Exception as e:
                     print(f"⚠️ خطا در اتصال LoRA محلی ({f}): {e}", flush=True)
+                    try:
+                        pipe_obj.unload_lora_weights()
+                    except Exception:
+                        pass
+
+    if is_bnb_quantized(getattr(pipe_obj, "transformer", None)) and _available_ram_gb() < 6.0:
+        print("⚠️ حافظه RAM برای بارگذاری LoRA آنلاین روی مدل ۴-بیتی کافی نیست؛ بدون LoRA ادامه می‌دهیم.", flush=True)
+        return
 
     for lora_repo in ["kenerateai/Flux-uncensored", "enhanceaiteam/Flux-uncensored-v2"]:
         try:
             pipe_obj.load_lora_weights(lora_repo, adapter_name="uncensored")
             pipe_obj.set_adapters(["uncensored"], adapter_weights=[1.15])
-            unify_pipeline_dtype(pipe_obj, torch.float16)
+            unify_pipeline_dtype(pipe_obj, target_dtype)
             FLUX_LORA_ACTIVE = True
             print(f"🔓 LoRA بدون سانسور آنلاین متصل شد (وزن 1.15): {lora_repo}", flush=True)
             return
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"⚠️ اتصال LoRA آنلاین ({lora_repo}) انجام نشد: {e}", flush=True)
+            try:
+                pipe_obj.unload_lora_weights()
+            except Exception:
+                pass
+            free_system_memory()
 
 media_pipe = None
 def get_media_pipe():
-    global media_pipe
+    global media_pipe, FLUX_COMPUTE_DTYPE
     if media_pipe is not None:
         return media_pipe
     print(f"⏳ در حال بارگذاری موتور {ACTIVE_MODE_KEY}...", flush=True)$mediaLoaderBlock
@@ -1067,7 +1258,10 @@ def free_system_memory():
     except Exception:
         pass
 
-for pkg in ["fastapi", "uvicorn", "python-multipart", "duckduckgo-search", "pillow", "accelerate", "bitsandbytes", "transformers", "diffusers", "sentencepiece", "protobuf", "peft", "timm", "cpm_kernels", "imageio[ffmpeg]", "kagglehub"]:
+_pkgs = ["fastapi", "uvicorn", "python-multipart", "duckduckgo-search", "pillow", "accelerate", "bitsandbytes", "transformers", "diffusers", "sentencepiece", "protobuf", "peft", "timm", "imageio[ffmpeg]", "kagglehub"]
+if "${selectedModel.pipelineKey}" == "kolors_new":
+    _pkgs.append("cpm_kernels")
+for pkg in _pkgs:
     mod_name = pkg.split("[")[0].replace("-", "_")
     try:
         __import__(mod_name)
@@ -1294,21 +1488,22 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
                                 **lora_kwargs
                             ).images[0]
                     elif ACTIVE_MODE_KEY == "flux1_dev_full":
+                        log_mem("شروع تولید FLUX")
                         if torch.cuda.device_count() >= 2:
-                            enc_dev = "cuda:1"
-                            pipe.text_encoder.to(enc_dev)
-                            pipe.text_encoder_2.to(enc_dev)
+                            enc_dev = _module_device(pipe.text_encoder_2, "cuda:1")
+                            if not is_bnb_quantized(pipe.text_encoder) and _module_device(pipe.text_encoder, enc_dev) != enc_dev:
+                                pipe.text_encoder.to(enc_dev)
+                            if not is_bnb_quantized(pipe.text_encoder_2) and _module_device(pipe.text_encoder_2, enc_dev) != enc_dev:
+                                pipe.text_encoder_2.to(enc_dev)
                             prompt_embeds, pooled_prompt_embeds, _ = pipe.encode_prompt(
                                 prompt=prompt.strip(),
                                 prompt_2=None,
                                 device=enc_dev,
                                 max_sequence_length=512
                             )
-                            pipe.text_encoder_2.to("cpu")
-                            pipe.text_encoder.to("cpu")
-                            free_system_memory()
-                            p_embeds = prompt_embeds.to(device="cuda:0", dtype=torch.float16)
-                            pooled_embeds = pooled_prompt_embeds.to(device="cuda:0", dtype=torch.float16)
+                            tr_dev = _module_device(pipe.transformer, "cuda:0")
+                            p_embeds = prompt_embeds.to(device=tr_dev, dtype=FLUX_COMPUTE_DTYPE)
+                            pooled_embeds = pooled_prompt_embeds.to(device=tr_dev, dtype=FLUX_COMPUTE_DTYPE)
                             img = pipe(
                                 prompt_embeds=p_embeds,
                                 pooled_prompt_embeds=pooled_embeds,

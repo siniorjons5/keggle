@@ -10,6 +10,13 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.EOFException
+import java.io.IOException
+import java.net.ConnectException
+import java.net.ProtocolException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
 data class ChatReplyResult(
@@ -32,7 +39,56 @@ class KaggleApiClient {
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
+
+    private fun isTransientSocketClose(err: Throwable): Boolean {
+        val msg = err.message?.lowercase().orEmpty()
+        return err is EOFException ||
+            err is ProtocolException ||
+            (err is IOException && (
+                msg.contains("connection closed") ||
+                    msg.contains("unexpected end of stream") ||
+                    msg.contains("connection reset") ||
+                    msg.contains("stream was reset")
+                ))
+    }
+
+    private fun mapNetworkError(err: Throwable): Throwable {
+        val msg = err.message?.lowercase().orEmpty()
+        val friendly = when {
+            isTransientSocketClose(err) || err is SocketException ->
+                "اتصال به سرور Kaggle بسته شد. احتمالاً کرنل به دلیل پر شدن حافظه (RAM/VRAM) یا قطع تونل Cloudflare متوقف شده است؛ تب Kaggle را بررسی کرده و لینک جدید را وارد کنید."
+            err is SocketTimeoutException ->
+                "مهلت پاسخ‌دهی سرور به پایان رسید. اتصال اینترنت یا وضعیت کرنل Kaggle را بررسی کنید."
+            err is UnknownHostException ->
+                "آدرس تونل Cloudflare پیدا نشد یا منقضی شده است؛ لینک جدید را از Kaggle کپی کنید."
+            err is ConnectException ->
+                "امکان برقراری ارتباط با سرور نیست. مطمئن شوید سلول سرور در Kaggle در حال اجراست."
+            msg.contains("connection closed") ->
+                "اتصال به سرور Kaggle بسته شد. وضعیت کرنل را در Kaggle بررسی کرده و دوباره متصل شوید."
+            else -> return err
+        }
+        return IOException(friendly, err)
+    }
+
+    private inline fun <T> executeGetWithRetry(req: Request, parser: (okhttp3.Response) -> T): T {
+        var lastErr: IOException? = null
+        for (attempt in 0..1) {
+            try {
+                client.newCall(req).execute().use { resp ->
+                    return parser(resp)
+                }
+            } catch (e: IOException) {
+                lastErr = e
+                if (attempt == 0 && isTransientSocketClose(e)) {
+                    continue
+                }
+                throw mapNetworkError(e)
+            }
+        }
+        throw mapNetworkError(lastErr ?: IOException("connection closed"))
+    }
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -53,7 +109,7 @@ class KaggleApiClient {
                 .url("$baseUrl/health")
                 .get()
                 .build()
-            client.newCall(req).execute().use { resp ->
+            executeGetWithRetry(req) { resp ->
                 if (!resp.isSuccessful) {
                     throw IllegalStateException("HTTP ${resp.code}")
                 }
@@ -66,7 +122,7 @@ class KaggleApiClient {
                     ramText = json.optString("ram", "30GB RAM")
                 )
             }
-        }
+        }.recoverCatching { throw mapNetworkError(it) }
     }
 
     suspend fun sendChat(
@@ -128,7 +184,7 @@ class KaggleApiClient {
                     sources = sources
                 )
             }
-        }
+        }.recoverCatching { throw mapNetworkError(it) }
     }
 
     suspend fun extractAndOrganizeMemory(
@@ -154,7 +210,7 @@ class KaggleApiClient {
                 val editedFact = json.optString("edited_fact", rawText.trim()).trim()
                 Pair(category, editedFact)
             }
-        }
+        }.recoverCatching { throw mapNetworkError(it) }
     }
 
     suspend fun translatePrompt(
@@ -179,7 +235,7 @@ class KaggleApiClient {
                 }
                 JSONObject(body).optString("prompt", prompt)
             }
-        }
+        }.recoverCatching { throw mapNetworkError(it) }
     }
 
     suspend fun startJob(
@@ -225,7 +281,7 @@ class KaggleApiClient {
                 }
                 JSONObject(body).getString("job_id")
             }
-        }
+        }.recoverCatching { throw mapNetworkError(it) }
     }
 
     suspend fun getJobStatus(
@@ -239,7 +295,7 @@ class KaggleApiClient {
                 .get()
                 .build()
 
-            client.newCall(req).execute().use { resp ->
+            executeGetWithRetry(req) { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
                     throw IllegalStateException("HTTP ${resp.code}")
@@ -259,7 +315,7 @@ class KaggleApiClient {
                     error = json.optString("error").takeIf { it.isNotBlank() }
                 )
             }
-        }
+        }.recoverCatching { throw mapNetworkError(it) }
     }
 
     suspend fun getOutputs(baseUrl: String): Result<List<ServerOutputItem>> = withContext(Dispatchers.IO) {
@@ -269,7 +325,7 @@ class KaggleApiClient {
                 .get()
                 .build()
 
-            client.newCall(req).execute().use { resp ->
+            executeGetWithRetry(req) { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
                     throw IllegalStateException("HTTP ${resp.code}")
@@ -292,18 +348,18 @@ class KaggleApiClient {
                     }
                 }
             }
-        }
+        }.recoverCatching { throw mapNetworkError(it) }
     }
 
     suspend fun downloadBytes(url: String): Result<ByteArray> = withContext(Dispatchers.IO) {
         runCatching {
             val req = Request.Builder().url(url).get().build()
-            client.newCall(req).execute().use { resp ->
+            executeGetWithRetry(req) { resp ->
                 if (!resp.isSuccessful) {
                     throw IllegalStateException("دانلود ناموفق (${resp.code})")
                 }
                 resp.body?.bytes() ?: throw IllegalStateException("فایل خالی است")
             }
-        }
+        }.recoverCatching { throw mapNetworkError(it) }
     }
 }
