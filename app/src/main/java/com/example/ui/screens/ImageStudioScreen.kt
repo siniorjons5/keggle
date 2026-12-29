@@ -117,6 +117,13 @@ private fun getEngineProfile(pipelineKey: String): EngineProfile = when (pipelin
         defaultCfg = 3.5f,
         isEditEngine = false
     )
+    "flux1_dev_lora_patched" -> EngineProfile(
+        supportedDims = listOf(768, 1024, 1280),
+        defaultDim = 1024,
+        baseSteps = 28,
+        defaultCfg = 4.0f,
+        isEditEngine = false
+    )
     "realvis_xl_v5" -> EngineProfile(
         supportedDims = listOf(768, 1024, 1280),
         defaultDim = 1024,

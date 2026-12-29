@@ -141,6 +141,19 @@ object KaggleServerTemplate {
             pipelineKey = "flux1_dev_full"
         ),
         AiModelSpec(
+            id = "flux1_dev_lora_patched",
+            name = "FLUX.1 [dev] NF4 + Custom LoRA (تست‌شده روی T4x2)",
+            repoId = "camenduru/FLUX.1-dev-diffusers",
+            kaggleSlug = "flux1-dev-nf4",
+            category = GeneratorCategory.IMAGE,
+            paramsBillion = "۱۲ میلیاردی NF4 + LoRA شخصی (وزن 1.15)",
+            sizeInfo = "دانلود خودکار FLUX + اتصال LoRA از /kaggle/input",
+            bestFor = "نسخه کاملاً تست‌شده در کگل با توزیع دوکارت (Transformer+CLIP روی cuda:0 و T5+VAE روی cuda:1)",
+            strengths = "کد جداگانه و پایدار بدون کرش c10::Half یا تداخل دو کارت گرافیک",
+            usageNotes = "Steps: 28 و CFG: 4.0 | فایل LoRA (.safetensors) را خودتان در Input کگل اضافه کنید.",
+            pipelineKey = "flux1_dev_lora_patched"
+        ),
+        AiModelSpec(
             id = "realvis_xl_v5",
             name = "RealVisXL V5.0 Realism (سانسور: 15%)",
             repoId = "SG161222/RealVisXL_V5.0",
@@ -365,6 +378,406 @@ def parse_extracted_memory(raw_output: str, fallback_text: str) -> dict:
             pass
     return {"category": "rules", "edited_fact": fallback_text}
 """.trimIndent()
+
+        if (selectedModel.pipelineKey == "flux1_dev_lora_patched") {
+            val useLocalFirst = loadSource == ModelLoadSource.KAGGLE_PRIVATE
+            return """
+# ============================================================
+# استودیو هوشمند همراه (Mobile AI Studio) - FLUX.1 [dev] NF4 + Custom LoRA Server
+# مدل: $effectiveDisplayName ($computeLabel)
+# دانلود خودکار FLUX + اتصال خودکار فایل LoRA شخصی از /kaggle/input
+# ============================================================
+import os, sys, gc, glob, time, uuid, types, ctypes, socket, re, json, threading, subprocess
+from pathlib import Path
+from typing import Optional, List
+
+IS_KAGGLE = os.path.exists("/kaggle/working")
+BASE_WORK_DIR = "/kaggle/working" if IS_KAGGLE else "/content"
+ENV_LABEL = "Kaggle" if IS_KAGGLE else "Google Colab"
+
+os.environ["TMPDIR"] = f"{BASE_WORK_DIR}/tmp_sys"
+os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+os.makedirs(f"{BASE_WORK_DIR}/tmp_sys", exist_ok=True)
+OUTPUT_DIR = Path(f"{BASE_WORK_DIR}/outputs")
+INPUT_DIR = Path(f"{BASE_WORK_DIR}/inputs")
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+INPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+def free_system_memory():
+    gc.collect()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            for i in range(torch.cuda.device_count()):
+                with torch.cuda.device(i):
+                    torch.cuda.empty_cache()
+                    torch.cuda.ipc_collect()
+    except Exception:
+        pass
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+for pkg in ["fastapi", "uvicorn", "python-multipart", "pillow", "bitsandbytes", "accelerate", "transformers", "diffusers", "sentencepiece", "protobuf", "peft"]:
+    mod_name = pkg.split("[")[0].replace("-", "_")
+    try:
+        __import__(mod_name)
+    except ImportError:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", pkg], check=False)
+
+if not os.path.exists("cloudflared"):
+    subprocess.run(["wget", "-q", "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", "-O", "cloudflared"], check=False)
+    subprocess.run(["chmod", "+x", "cloudflared"], check=False)
+
+import torch
+from PIL import Image
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+from transformers import BitsAndBytesConfig, T5EncoderModel
+from diffusers import FluxPipeline, FluxTransformer2DModel
+import uvicorn
+
+if not torch.cuda.is_available():
+    raise RuntimeError("❌ GPU فعال نیست! در پنل سمت راست Kaggle گزینه Accelerator -> GPU T4 x2 را انتخاب کنید.")
+
+# ۱. دانلود مستقیم FLUX (یا بررسی فضای شخصی فقط در صورت انتخاب کاربر)
+BASE_OPEN_REPO = "$effectiveRepoId"
+DEFAULT_LORA_PATH = "/kaggle/input/datasets/hamedvhb/flux-uncensored-lora/flux_lustly-ai_v1.safetensors"
+PREFER_LOCAL_NF4 = ${if (useLocalFirst) "True" else "False"}
+
+local_dirs = sorted(glob.glob("/kaggle/input/models/hamedvhb/flux1-dev-nf4/pytorch/default/*"))
+LOCAL_NF4_DIR = local_dirs[0] if local_dirs else None
+
+t0 = time.time()
+free_system_memory()
+second_gpu = "cuda:1" if torch.cuda.device_count() >= 2 else "cuda:0"
+
+if PREFER_LOCAL_NF4 and LOCAL_NF4_DIR and os.path.exists(os.path.join(LOCAL_NF4_DIR, "transformer")):
+    print(f"⚡ بارگذاری آفلاین FLUX.1-dev (NF4) از فضای شخصی: {LOCAL_NF4_DIR}...", flush=True)
+    transformer = FluxTransformer2DModel.from_pretrained(
+        LOCAL_NF4_DIR,
+        subfolder="transformer",
+        torch_dtype=torch.float16,
+        device_map={"": "cuda:0"},
+        local_files_only=True,
+        low_cpu_mem_usage=True
+    )
+    free_system_memory()
+
+    text_encoder_2 = T5EncoderModel.from_pretrained(
+        LOCAL_NF4_DIR,
+        subfolder="text_encoder_2",
+        torch_dtype=torch.float16,
+        device_map={"": second_gpu},
+        local_files_only=True,
+        low_cpu_mem_usage=True
+    )
+else:
+    print(f"⬇️ در حال دانلود و کوانتایز ۴-بیتی FLUX از {BASE_OPEN_REPO}...", flush=True)
+    nf4_cfg = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_compute_dtype=torch.float16
+    )
+    transformer = FluxTransformer2DModel.from_pretrained(
+        BASE_OPEN_REPO,
+        subfolder="transformer",
+        quantization_config=nf4_cfg,
+        torch_dtype=torch.float16,
+        device_map={"": "cuda:0"},
+        low_cpu_mem_usage=True
+    )
+    free_system_memory()
+
+    text_encoder_2 = T5EncoderModel.from_pretrained(
+        BASE_OPEN_REPO,
+        subfolder="text_encoder_2",
+        quantization_config=nf4_cfg,
+        torch_dtype=torch.float16,
+        device_map={"": second_gpu},
+        low_cpu_mem_usage=True
+    )
+
+free_system_memory()
+
+# ۲. ساخت پایپ‌لاین تولید مستقیم تصویر (Txt2Img)
+pipe = FluxPipeline.from_pretrained(
+    BASE_OPEN_REPO,
+    transformer=transformer,
+    text_encoder_2=text_encoder_2,
+    torch_dtype=torch.float16,
+    low_cpu_mem_usage=True
+)
+
+pipe.text_encoder.to(device="cuda:0", dtype=torch.float16)
+
+# ۳. انتقال VAE به cuda:1 و پچ کردن آن برای جلوگیری از تداخل GPUها
+pipe.vae.to(device=second_gpu, dtype=torch.float16)
+if hasattr(pipe, "enable_vae_slicing"):
+    pipe.enable_vae_slicing()
+if hasattr(pipe, "enable_vae_tiling"):
+    pipe.enable_vae_tiling()
+
+if second_gpu == "cuda:1" and not getattr(pipe.vae, "_dual_gpu_patched", False):
+    _orig_decode = pipe.vae.decode
+    def _patched_decode(self, z, *args, **kwargs):
+        out = _orig_decode(z.to(device="cuda:1", dtype=torch.float16), *args, **kwargs)
+        if hasattr(out, "sample"):
+            out.sample = out.sample.to("cuda:0")
+            return out
+        if isinstance(out, tuple):
+            return (out[0].to("cuda:0"),) + out[1:]
+        return out.to("cuda:0")
+    pipe.vae.decode = types.MethodType(_patched_decode, pipe.vae)
+    pipe.vae._dual_gpu_patched = True
+
+# ۴. اتصال خودکار LoRA شخصی کاربر از /kaggle/input
+lora_path = DEFAULT_LORA_PATH if os.path.exists(DEFAULT_LORA_PATH) else None
+if not lora_path:
+    found = sorted([f for f in glob.glob("/kaggle/input/**/*.safetensors", recursive=True) if "flux1-dev-nf4" not in f])
+    lora_path = found[0] if found else None
+
+if lora_path:
+    print(f"🔥 در حال اتصال LoRA شخصی: {os.path.basename(lora_path)}...", flush=True)
+    pipe.load_lora_weights(lora_path, adapter_name="uncensored")
+    pipe.set_adapters(["uncensored"], adapter_weights=[1.15])
+else:
+    print("⚠️ فایل LoRA در /kaggle/input پیدا نشد؛ مدل بدون LoRA اجرا می‌شود.", flush=True)
+
+# ۵. رفع قطعی خطای Input type (c10::Half) and bias type (float) بدون دست‌زدن به وزن‌های ۴-بیتی
+def _is_quantized_param(param) -> bool:
+    cls_name = type(param).__name__
+    return any(k in cls_name for k in ("4bit", "8bit", "Params4bit", "Int8Params")) or getattr(param, "bnb_quantized", False) or hasattr(param, "quant_state")
+
+with torch.no_grad():
+    for name, param in pipe.transformer.named_parameters():
+        if not _is_quantized_param(param) and param.device.type != "meta" and param.is_floating_point() and param.dtype == torch.float32:
+            param.data = param.data.to(torch.float16)
+    for name, buf in pipe.transformer.named_buffers():
+        if buf.device.type != "meta" and buf.is_floating_point() and buf.dtype == torch.float32:
+            buf.data = buf.data.to(torch.float16)
+pipe.vae.to(dtype=torch.float16)
+pipe.text_encoder.to(dtype=torch.float16)
+
+free_system_memory()
+gpu1_mem = torch.cuda.memory_allocated(1)/(1024**3) if torch.cuda.device_count() >= 2 else 0.0
+print(f"✅ آماده شد ({round(time.time() - t0, 1)} ثانیه) | GPU 0: {torch.cuda.memory_allocated(0)/(1024**3):.2f} GiB | GPU 1: {gpu1_mem:.2f} GiB", flush=True)
+
+app = FastAPI(title="Mobile AI Studio FLUX + Custom LoRA Backend")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+JOBS = {}
+GPU_LOCK = threading.Lock()
+
+class ChatRequest(BaseModel):
+    message: str
+    web_search: bool = False
+    history: Optional[List[dict]] = None
+    system_prompt: Optional[str] = None
+    temperature: float = 0.7
+    top_p: float = 0.9
+    max_tokens: int = 750
+    disable_thinking: bool = False
+
+class TranslateRequest(BaseModel):
+    prompt: str
+    target: str = "flux_generate"
+
+class ExtractMemoryRequest(BaseModel):
+    text: str
+
+@app.get("/health")
+def health():
+    lora_label = os.path.basename(lora_path) if lora_path else "بدون LoRA"
+    return {
+        "status": "ok",
+        "gpu": f"{ENV_LABEL} T4 x{torch.cuda.device_count()} | FLUX + {lora_label}",
+        "vram": "30GB VRAM" if torch.cuda.device_count() >= 2 else "15GB VRAM",
+        "ram": "30GB RAM" if IS_KAGGLE else "12.7GB RAM",
+        "outputs_count": len(list(OUTPUT_DIR.glob("*")))
+    }
+
+@app.post("/chat")
+def chat(req: ChatRequest):
+    return {"reply": "⚠️ این نوت‌بوک اختصاصیِ FLUX + LoRA است. یک سرور متن انتخاب کنید.", "web_search_used": False, "sources": []}
+
+@app.post("/extract-memory")
+def extract_memory(req: ExtractMemoryRequest):
+    return {"category": "rules", "edited_fact": req.text.strip()}
+
+@app.post("/translate-prompt")
+def translate_prompt(req: TranslateRequest):
+    return {"prompt": req.prompt, "target": req.target}
+
+def calc_dims(aspect_ratio: str, max_dim: int):
+    ratios = {"1:1": (1, 1), "9:16": (9, 16), "16:9": (16, 9), "4:5": (4, 5), "3:4": (3, 4)}
+    rw, rh = ratios.get(aspect_ratio, (9, 16))
+    if rw >= rh:
+        return max(256, max_dim), max(256, int((max_dim * rh / rw) // 16 * 16))
+    return max(256, int((max_dim * rw / rh) // 16 * 16)), max(256, max_dim)
+
+def _run_job(job_id: str, prompt: str, max_dim: int, steps: int, cfg: float, aspect_ratio: str, lora_scale: float = 1.15, seed: int = -1):
+    with GPU_LOCK:
+        try:
+            free_system_memory()
+            JOBS[job_id]["status"] = "running"
+            JOBS[job_id]["progress"] = 10
+            JOBS[job_id]["message"] = "Preparing FLUX..."
+
+            w, h = calc_dims(aspect_ratio, max_dim)
+            scale_val = round(float(lora_scale), 2)
+            if lora_path:
+                pipe.set_adapters(["uncensored"], adapter_weights=[scale_val])
+
+            seed_val = int(seed)
+            if seed_val < 0:
+                seed_val = int(torch.randint(0, 2**31 - 1, (1,)).item())
+            generator = torch.Generator(device="cuda:0").manual_seed(seed_val)
+
+            total_steps = max(1, int(steps))
+            def on_step(p_obj, step_idx, t, kwargs):
+                JOBS[job_id]["progress"] = min(95, 15 + int(((step_idx + 1) / total_steps) * 80))
+                JOBS[job_id]["message"] = f"Step {step_idx + 1}/{total_steps}"
+                return kwargs
+
+            print(f"⏳ تولید تصویر ({w}x{h}) | LoRA={scale_val} | Steps={total_steps} | CFG={cfg} | Seed={seed_val}...", flush=True)
+            t_gen = time.time()
+            JOBS[job_id]["progress"] = 15
+
+            with torch.inference_mode():
+                img = pipe(
+                    prompt=prompt.strip(),
+                    width=w,
+                    height=h,
+                    num_inference_steps=total_steps,
+                    guidance_scale=float(cfg),
+                    max_sequence_length=512,
+                    generator=generator,
+                    callback_on_step_end=on_step,
+                    joint_attention_kwargs={"scale": scale_val} if lora_path else None
+                ).images[0]
+
+            out_file = OUTPUT_DIR / f"{job_id}.png"
+            img.save(out_file)
+            del img
+            free_system_memory()
+
+            print(f"✅ ساخته شد در {round(time.time() - t_gen, 1)} ثانیه | Seed={seed_val} | فایل={out_file.name}", flush=True)
+            JOBS[job_id]["status"] = "completed"
+            JOBS[job_id]["progress"] = 100
+            JOBS[job_id]["output_file"] = out_file.name
+            JOBS[job_id]["result_url"] = f"/image/{job_id}"
+            JOBS[job_id]["message"] = f"Completed (Seed: {seed_val})"
+        except Exception as exc:
+            free_system_memory()
+            print(f"❌ خطا در تولید تصویر: {exc}", flush=True)
+            JOBS[job_id]["status"] = "failed"
+            JOBS[job_id]["error"] = str(exc)
+
+@app.post("/start")
+async def start_job(
+    mode: str = Form("generate"),
+    prompt: str = Form(...),
+    max_dim: int = Form(1024),
+    steps: int = Form(28),
+    cfg: float = Form(4.0),
+    duration: int = Form(5),
+    aspect_ratio: str = Form("9:16"),
+    lora_scale: float = Form(1.15),
+    seed: int = Form(-1),
+    image: Optional[UploadFile] = File(None)
+):
+    job_id = uuid.uuid4().hex[:10]
+    JOBS[job_id] = {"job_id": job_id, "mode": "generate", "status": "queued", "progress": 5, "message": "Queued on GPU"}
+    threading.Thread(
+        target=_run_job,
+        args=(job_id, prompt, max_dim, steps, cfg, aspect_ratio, lora_scale, seed),
+        daemon=True
+    ).start()
+    return {"job_id": job_id}
+
+@app.get("/status/{job_id}")
+def status(job_id: str):
+    if job_id not in JOBS:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return JOBS[job_id]
+
+@app.get("/image/{job_id}")
+def get_image(job_id: str):
+    f = OUTPUT_DIR / f"{job_id}.png"
+    if f.exists():
+        return FileResponse(f)
+    raise HTTPException(status_code=404, detail="Image not found")
+
+@app.get("/outputs")
+def list_outputs():
+    items = []
+    for f in sorted(OUTPUT_DIR.glob("*"), key=lambda p: p.stat().st_mtime, reverse=True):
+        if not f.name.startswith("ref_") and f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".mp4"):
+            items.append({
+                "id": f.stem,
+                "filename": f.name,
+                "type": "video" if f.suffix.lower() == ".mp4" else "image",
+                "url": f"/outputs/file/{f.name}",
+                "size_kb": round(f.stat().st_size / 1024, 1),
+                "created_at": int(f.stat().st_mtime)
+            })
+    return {"outputs": items}
+
+@app.get("/outputs/file/{filename}")
+def get_output_file(filename: str):
+    safe_path = (OUTPUT_DIR / Path(filename).name).resolve()
+    if not str(safe_path).startswith(str(OUTPUT_DIR.resolve())) or not safe_path.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileResponse(safe_path)
+
+@app.post("/shutdown")
+def shutdown_server():
+    def _kill():
+        time.sleep(1.0)
+        if not IS_KAGGLE:
+            try:
+                from google.colab import runtime
+                runtime.unassign()
+                return
+            except Exception:
+                pass
+        os._exit(0)
+    threading.Thread(target=_kill, daemon=True).start()
+    return {"status": "shutting_down"}
+
+def get_free_port(start_port=8000):
+    for p in range(start_port, start_port + 20):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(("127.0.0.1", p)) != 0:
+                return p
+    return 8080
+
+PORT = get_free_port(8000)
+subprocess.run(["pkill", "-f", "cloudflared"], check=False)
+threading.Thread(target=lambda: uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning"), daemon=True).start()
+time.sleep(1.5)
+
+proc = subprocess.Popen(
+    ["./cloudflared", "tunnel", "--url", f"http://127.0.0.1:{PORT}"],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.STDOUT,
+    text=True,
+    bufsize=1
+)
+for line in proc.stdout:
+    m = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", line)
+    if m:
+        tunnel_url = m.group(0)
+        print(f"\n🚀 لینک سرور آماده است: {tunnel_url}\n", flush=True)
+${copyUiSnippet.prependIndent("        ")}
+        break
+threading.Thread(target=lambda: [None for _ in proc.stdout], daemon=True).start()
+proc.wait()
+""".trimIndent()
+        }
 
         if (isCpuGguf) {
             val ggufResolveBlock = if (loadSource == ModelLoadSource.HUGGINGFACE_DOWNLOAD) {
@@ -623,12 +1036,15 @@ proc.wait()
         bnb_4bit_compute_dtype=torch.float16
     )
     gpu_count = torch.cuda.device_count()
-    enc_dev = "cuda:1" if gpu_count >= 2 else "cuda:0"
+    force_single_gpu = os.environ.get("FLUX_SINGLE_GPU") == "1"
+    use_dual_gpu = (gpu_count >= 2) and (not force_single_gpu)
+    enc_dev = "cuda:1" if use_dual_gpu else "cuda:0"
     media_pipe = None
     transformer = None
     text_encoder_2 = None
+    dual_gpu_ready = False
 
-    if gpu_count >= 2:
+    if use_dual_gpu:
         try:
             t_kwargs = dict(
                 subfolder="transformer",
@@ -664,8 +1080,9 @@ proc.wait()
                 low_cpu_mem_usage=True,
                 local_files_only=(LOAD_IS_LOCAL)
             )
+            dual_gpu_ready = True
         except Exception as e:
-            print(f"⚠️ بارگذاری چندگانه روی ۲ GPU ناموفق بود، تلاش با حالت تک‌مسیره: {e}", flush=True)
+            print(f"⚠️ بارگذاری چندگانه روی ۲ GPU ناموفق بود، تلاش با حالت تک‌کارت (enable_model_cpu_offload): {e}", flush=True)
             media_pipe = None
             del transformer, text_encoder_2
             transformer = None
@@ -689,13 +1106,15 @@ proc.wait()
                 torch_dtype=torch.float16,
                 low_cpu_mem_usage=True
             )
-        if gpu_count < 2:
+        try:
             media_pipe.enable_model_cpu_offload()
+        except Exception:
+            media_pipe.enable_sequential_cpu_offload()
 
     flux_dtype = detect_flux_dtype(media_pipe, default_dtype=torch.float16)
     FLUX_COMPUTE_DTYPE = flux_dtype
     unify_pipeline_dtype(media_pipe, flux_dtype)
-    if gpu_count >= 2:
+    if dual_gpu_ready:
         if getattr(media_pipe, "vae", None) is not None and not is_bnb_quantized(media_pipe.vae):
             media_pipe.vae.to(device="cuda:0", dtype=flux_dtype)
         if getattr(media_pipe, "text_encoder", None) is not None and not is_bnb_quantized(media_pipe.text_encoder):
@@ -1138,6 +1557,44 @@ def _module_device(mod, fallback="cuda:0") -> str:
         pass
     return fallback
 
+def _align_lora_to_transformer(pipe_obj):
+    tr = getattr(pipe_obj, "transformer", None)
+    if tr is None:
+        return
+    tr_dev = _module_device(tr, "cuda:0")
+    try:
+        with torch.no_grad():
+            for name, param in tr.named_parameters():
+                if _is_quantized_param(param) or param.device.type == "meta":
+                    continue
+                if "lora" in name.lower() and str(param.device) != tr_dev:
+                    param.data = param.data.to(device=tr_dev)
+            for name, buf in tr.named_buffers():
+                if buf.device.type == "meta":
+                    continue
+                if "lora" in name.lower() and str(buf.device) != tr_dev:
+                    buf.data = buf.data.to(device=tr_dev)
+    except Exception as e:
+        print(f"⚠️ خطای جزئی در هم‌ترازسازی دستگاه LoRA: {e}", flush=True)
+
+class _ExecutionOnTransformer:
+    def __init__(self, pipe_obj):
+        self.pipe_obj = pipe_obj
+        self.te1 = None
+        self.te2 = None
+
+    def __enter__(self):
+        self.te1 = getattr(self.pipe_obj, "text_encoder", None)
+        self.te2 = getattr(self.pipe_obj, "text_encoder_2", None)
+        self.pipe_obj.text_encoder = None
+        self.pipe_obj.text_encoder_2 = None
+        return self.pipe_obj
+
+    def __exit__(self, exc_type, exc, tb):
+        self.pipe_obj.text_encoder = self.te1
+        self.pipe_obj.text_encoder_2 = self.te2
+        return False
+
 def unify_pipeline_dtype(pipe_obj, target_dtype=torch.float16):
     if pipe_obj is None:
         return pipe_obj
@@ -1149,6 +1606,8 @@ def unify_pipeline_dtype(pipe_obj, target_dtype=torch.float16):
             continue
         is_q = is_bnb_quantized(mod)
         if not is_q:
+            if getattr(mod, "dtype", None) == target_dtype:
+                continue
             try:
                 mod.to(dtype=target_dtype)
             except Exception:
@@ -1185,6 +1644,7 @@ def attach_flux_uncensored_lora(pipe_obj, target_dtype=torch.float16):
                     pipe_obj.load_lora_weights(root, weight_name=f, adapter_name="uncensored")
                     pipe_obj.set_adapters(["uncensored"], adapter_weights=[1.15])
                     unify_pipeline_dtype(pipe_obj, target_dtype)
+                    _align_lora_to_transformer(pipe_obj)
                     FLUX_LORA_ACTIVE = True
                     print(f"🔓 LoRA بدون سانسور از فضای شخصی متصل شد (وزن 1.15): {f}", flush=True)
                     return
@@ -1204,6 +1664,7 @@ def attach_flux_uncensored_lora(pipe_obj, target_dtype=torch.float16):
             pipe_obj.load_lora_weights(lora_repo, adapter_name="uncensored")
             pipe_obj.set_adapters(["uncensored"], adapter_weights=[1.15])
             unify_pipeline_dtype(pipe_obj, target_dtype)
+            _align_lora_to_transformer(pipe_obj)
             FLUX_LORA_ACTIVE = True
             print(f"🔓 LoRA بدون سانسور آنلاین متصل شد (وزن 1.15): {lora_repo}", flush=True)
             return
@@ -1466,31 +1927,46 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
                         ew = max(256, int((orig_w * scale) // 16 * 16))
                         eh = max(256, int((orig_h * scale) // 16 * 16))
                         resized_ref = ref_img.resize((ew, eh), Image.LANCZOS)
-                        if "Kontext" in type(pipe).__name__:
-                            img = pipe(
-                                image=resized_ref,
+                        edit_extra = dict(
+                            width=ew, height=eh, num_inference_steps=steps, guidance_scale=2.5
+                        ) if "Kontext" in type(pipe).__name__ else dict(
+                            strength=0.75, num_inference_steps=steps, guidance_scale=3.5
+                        )
+                        tr_dev = _module_device(pipe.transformer, "cuda:0")
+                        enc_dev = _module_device(pipe.text_encoder_2, tr_dev)
+                        if torch.cuda.device_count() >= 2 and enc_dev != tr_dev and enc_dev.startswith("cuda") and tr_dev.startswith("cuda"):
+                            prompt_embeds, pooled_prompt_embeds, _ = pipe.encode_prompt(
                                 prompt=prompt.strip(),
-                                width=ew,
-                                height=eh,
-                                num_inference_steps=steps,
-                                guidance_scale=2.5,
-                                callback_on_step_end=on_step,
-                                **lora_kwargs
-                            ).images[0]
+                                prompt_2=None,
+                                device=enc_dev,
+                                max_sequence_length=512
+                            )
+                            p_embeds = prompt_embeds.to(device=tr_dev, dtype=FLUX_COMPUTE_DTYPE)
+                            pooled_embeds = pooled_prompt_embeds.to(device=tr_dev, dtype=FLUX_COMPUTE_DTYPE)
+                            with _ExecutionOnTransformer(pipe):
+                                print(f"🎯 دستگاه اجرای Edit: {pipe._execution_device} | Transformer: {tr_dev}", flush=True)
+                                img = pipe(
+                                    image=resized_ref,
+                                    prompt_embeds=p_embeds,
+                                    pooled_prompt_embeds=pooled_embeds,
+                                    callback_on_step_end=on_step,
+                                    **edit_extra,
+                                    **lora_kwargs
+                                ).images[0]
+                            del p_embeds, pooled_embeds, prompt_embeds, pooled_prompt_embeds
                         else:
                             img = pipe(
                                 image=resized_ref,
                                 prompt=prompt.strip(),
-                                strength=0.75,
-                                num_inference_steps=steps,
-                                guidance_scale=3.5,
                                 callback_on_step_end=on_step,
+                                **edit_extra,
                                 **lora_kwargs
                             ).images[0]
                     elif ACTIVE_MODE_KEY == "flux1_dev_full":
                         log_mem("شروع تولید FLUX")
-                        if torch.cuda.device_count() >= 2:
-                            enc_dev = _module_device(pipe.text_encoder_2, "cuda:1")
+                        tr_dev = _module_device(pipe.transformer, "cuda:0")
+                        enc_dev = _module_device(pipe.text_encoder_2, tr_dev)
+                        if torch.cuda.device_count() >= 2 and enc_dev != tr_dev and enc_dev.startswith("cuda") and tr_dev.startswith("cuda"):
                             if not is_bnb_quantized(pipe.text_encoder) and _module_device(pipe.text_encoder, enc_dev) != enc_dev:
                                 pipe.text_encoder.to(enc_dev)
                             if not is_bnb_quantized(pipe.text_encoder_2) and _module_device(pipe.text_encoder_2, enc_dev) != enc_dev:
@@ -1501,19 +1977,20 @@ def _run_job(job_id: str, mode: str, prompt: str, max_dim: int, steps: int, cfg:
                                 device=enc_dev,
                                 max_sequence_length=512
                             )
-                            tr_dev = _module_device(pipe.transformer, "cuda:0")
                             p_embeds = prompt_embeds.to(device=tr_dev, dtype=FLUX_COMPUTE_DTYPE)
                             pooled_embeds = pooled_prompt_embeds.to(device=tr_dev, dtype=FLUX_COMPUTE_DTYPE)
-                            img = pipe(
-                                prompt_embeds=p_embeds,
-                                pooled_prompt_embeds=pooled_embeds,
-                                width=w,
-                                height=h,
-                                num_inference_steps=steps,
-                                guidance_scale=cfg,
-                                callback_on_step_end=on_step,
-                                **lora_kwargs
-                            ).images[0]
+                            with _ExecutionOnTransformer(pipe):
+                                print(f"🎯 دستگاه اجرای FLUX: {pipe._execution_device} | Transformer: {tr_dev} | VAE: {_module_device(pipe.vae, tr_dev)}", flush=True)
+                                img = pipe(
+                                    prompt_embeds=p_embeds,
+                                    pooled_prompt_embeds=pooled_embeds,
+                                    width=w,
+                                    height=h,
+                                    num_inference_steps=steps,
+                                    guidance_scale=cfg,
+                                    callback_on_step_end=on_step,
+                                    **lora_kwargs
+                                ).images[0]
                             del p_embeds, pooled_embeds, prompt_embeds, pooled_prompt_embeds
                         else:
                             img = pipe(

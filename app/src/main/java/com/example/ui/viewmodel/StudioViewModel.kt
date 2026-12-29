@@ -145,6 +145,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             "omnigen_edit_new" -> 32 to 2.5f
             "flux1_kontext_edit" -> 28 to 2.5f
             "flux1_dev_full" -> 25 to 3.5f
+            "flux1_dev_lora_patched" -> 28 to 4.0f
             "sdxl_lightning_new" -> 4 to 0.0f
             "playground_v25_new" -> 28 to 3.0f
             else -> if (isEdit) (28 to 2.5f) else (25 to 3.5f)
