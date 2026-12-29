@@ -153,7 +153,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     categorizedMemory = loadedMemory
                 )
             }
-            syncDynamicServersToCategoryUrls()
+            if (saved.textUrl.isBlank() && saved.imageUrl.isBlank() && saved.videoUrl.isBlank() && savedDynamicServers.isNotEmpty()) {
+                syncDynamicServersToCategoryUrls()
+            }
             if (savedDynamicServers.isNotEmpty() || saved.textUrl.isNotBlank() || saved.imageUrl.isNotBlank() || saved.videoUrl.isNotBlank()) {
                 testAndConnect(silent = true)
             }
@@ -283,7 +285,93 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun connectActiveTabServer() {
-        testAndConnect(silent = false)
+        connectTabServer(_uiState.value.currentTab)
+    }
+
+    fun connectTabServer(tab: StudioTab) {
+        val state = _uiState.value
+        val rawUrl = when (tab) {
+            StudioTab.CHAT -> state.textServerUrlInput
+            StudioTab.VIDEO -> state.videoServerUrlInput
+            else -> state.imageServerUrlInput
+        }
+        val norm = apiClient.normalizeBaseUrl(rawUrl)
+        if (norm == null) {
+            val msg = appString(R.string.msg_connection_invalid_url)
+            _uiState.update {
+                when (tab) {
+                    StudioTab.CHAT -> it.copy(textConnectionStatus = ConnectionStatus.DISCONNECTED, connectionMessage = msg)
+                    StudioTab.VIDEO -> it.copy(videoConnectionStatus = ConnectionStatus.DISCONNECTED, connectionMessage = msg)
+                    else -> it.copy(imageConnectionStatus = ConnectionStatus.DISCONNECTED, connectionMessage = msg)
+                }
+            }
+            emitMessage(msg)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                val updated = when (tab) {
+                    StudioTab.CHAT -> it.copy(textServerUrlInput = norm, textConnectionStatus = ConnectionStatus.CHECKING)
+                    StudioTab.VIDEO -> it.copy(videoServerUrlInput = norm, videoConnectionStatus = ConnectionStatus.CHECKING)
+                    else -> it.copy(imageServerUrlInput = norm, imageConnectionStatus = ConnectionStatus.CHECKING)
+                }
+                updated.copy(connectionStatus = ConnectionStatus.CHECKING, connectionMessage = null)
+            }
+
+            val sNow = _uiState.value
+            preferences.saveAllServerUrls(
+                textUrl = sNow.textServerUrlInput.trim(),
+                imageUrl = sNow.imageServerUrlInput.trim(),
+                videoUrl = sNow.videoServerUrlInput.trim()
+            )
+
+            val res = apiClient.checkHealth(norm)
+            val isOk = res.isSuccess
+
+            _uiState.update { cur ->
+                val next = when (tab) {
+                    StudioTab.CHAT -> cur.copy(
+                        textServerUrlInput = norm,
+                        textConnectedUrl = if (isOk) norm else cur.textConnectedUrl,
+                        textConnectionStatus = if (isOk) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED
+                    )
+                    StudioTab.VIDEO -> cur.copy(
+                        videoServerUrlInput = norm,
+                        videoConnectedUrl = if (isOk) norm else cur.videoConnectedUrl,
+                        videoConnectionStatus = if (isOk) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED
+                    )
+                    else -> cur.copy(
+                        imageServerUrlInput = norm,
+                        imageConnectedUrl = if (isOk) norm else cur.imageConnectedUrl,
+                        imageConnectionStatus = if (isOk) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED
+                    )
+                }
+                val activeNames = buildList {
+                    if (next.textConnectionStatus == ConnectionStatus.CONNECTED) add("متن")
+                    if (next.imageConnectionStatus == ConnectionStatus.CONNECTED) add("عکس")
+                    if (next.videoConnectionStatus == ConnectionStatus.CONNECTED) add("ویدئو")
+                }
+                val anyConn = activeNames.isNotEmpty()
+                val msg = if (isOk) {
+                    "✅ سرور متصل شد."
+                } else {
+                    res.exceptionOrNull()?.message ?: appString(R.string.msg_connection_failed)
+                }
+                val gpuLabel = res.getOrNull()?.gpuName?.takeIf { it.isNotBlank() }
+                    ?: if (activeNames.isNotEmpty()) "متصل به: ${activeNames.joinToString(" + ")}" else "GPU T4 x2 (30GB VRAM)"
+
+                next.copy(
+                    connectionStatus = if (anyConn) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED,
+                    healthInfo = HealthInfo(ok = anyConn, gpuName = gpuLabel),
+                    connectionMessage = msg,
+                    isConnectionDrawerOpen = if (isOk) false else cur.isConnectionDrawerOpen
+                )
+            }
+
+            val finalMsg = _uiState.value.connectionMessage
+            if (!finalMsg.isNullOrBlank()) emitMessage(finalMsg)
+        }
     }
 
     private fun appString(resId: Int): String = getApplication<Application>().getString(resId)
@@ -508,15 +596,42 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateTextServerUrlInput(url: String) {
-        _uiState.update { it.copy(textServerUrlInput = url, connectionMessage = null) }
+        _uiState.update {
+            it.copy(
+                textServerUrlInput = url,
+                textConnectedUrl = url.trim(),
+                textConnectionStatus = if (url.isBlank()) ConnectionStatus.DISCONNECTED else it.textConnectionStatus,
+                connectionMessage = null
+            )
+        }
+        val s = _uiState.value
+        preferences.saveAllServerUrls(url.trim(), s.imageServerUrlInput.trim(), s.videoServerUrlInput.trim())
     }
 
     fun updateImageServerUrlInput(url: String) {
-        _uiState.update { it.copy(imageServerUrlInput = url, connectionMessage = null) }
+        _uiState.update {
+            it.copy(
+                imageServerUrlInput = url,
+                imageConnectedUrl = url.trim(),
+                imageConnectionStatus = if (url.isBlank()) ConnectionStatus.DISCONNECTED else it.imageConnectionStatus,
+                connectionMessage = null
+            )
+        }
+        val s = _uiState.value
+        preferences.saveAllServerUrls(s.textServerUrlInput.trim(), url.trim(), s.videoServerUrlInput.trim())
     }
 
     fun updateVideoServerUrlInput(url: String) {
-        _uiState.update { it.copy(videoServerUrlInput = url, connectionMessage = null) }
+        _uiState.update {
+            it.copy(
+                videoServerUrlInput = url,
+                videoConnectedUrl = url.trim(),
+                videoConnectionStatus = if (url.isBlank()) ConnectionStatus.DISCONNECTED else it.videoConnectionStatus,
+                connectionMessage = null
+            )
+        }
+        val s = _uiState.value
+        preferences.saveAllServerUrls(s.textServerUrlInput.trim(), s.imageServerUrlInput.trim(), url.trim())
     }
 
     fun testAndConnect(silent: Boolean = false) {
@@ -629,38 +744,27 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun resolveTextBaseUrl(): String? {
         val s = _uiState.value
-        val activeDynText = s.dynamicServers.find { it.id == s.selectedTextServerId }?.url
-            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.TEXT }?.url
-        val candidate = apiClient.normalizeBaseUrl(activeDynText ?: s.textConnectedUrl.ifBlank { s.textServerUrlInput })
-            ?: apiClient.normalizeBaseUrl(s.imageConnectedUrl.ifBlank { s.imageServerUrlInput })
-            ?: apiClient.normalizeBaseUrl(s.videoConnectedUrl.ifBlank { s.videoServerUrlInput })
+        val candidate = apiClient.normalizeBaseUrl(s.textServerUrlInput.ifBlank { s.textConnectedUrl })
         if (candidate == null) {
-            emitMessage("ابتدا در صفحه خانه یک سرور متنی ایجاد و ثبت کنید یا Gemini API را فعال کنید.")
+            emitMessage("ابتدا آدرس سرور Kaggle را در کادر بالای تب «چت و وب» وارد کنید (یا Gemini API را انتخاب کنید).")
         }
         return candidate
     }
 
     private fun resolveImageBaseUrl(): String? {
         val s = _uiState.value
-        val activeDynImg = s.dynamicServers.find { it.id == s.selectedImageServerId }?.url
-            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.IMAGE }?.url
-        val candidate = apiClient.normalizeBaseUrl(activeDynImg ?: s.imageConnectedUrl.ifBlank { s.imageServerUrlInput })
-            ?: apiClient.normalizeBaseUrl(s.textConnectedUrl.ifBlank { s.textServerUrlInput })
+        val candidate = apiClient.normalizeBaseUrl(s.imageServerUrlInput.ifBlank { s.imageConnectedUrl })
         if (candidate == null) {
-            emitMessage("ابتدا در صفحه خانه یک سرور عکس ایجاد و ثبت کنید.")
+            emitMessage("ابتدا آدرس سرور Kaggle را در کادر بالای تب «تصویر» وارد کنید.")
         }
         return candidate
     }
 
     private fun resolveVideoBaseUrl(): String? {
         val s = _uiState.value
-        val activeDynVid = s.dynamicServers.find { it.id == s.selectedVideoServerId }?.url
-            ?: s.dynamicServers.lastOrNull { it.category == GeneratorCategory.VIDEO }?.url
-        val candidate = apiClient.normalizeBaseUrl(activeDynVid ?: s.videoConnectedUrl.ifBlank { s.videoServerUrlInput })
-            ?: apiClient.normalizeBaseUrl(s.imageConnectedUrl.ifBlank { s.imageServerUrlInput })
-            ?: apiClient.normalizeBaseUrl(s.textConnectedUrl.ifBlank { s.textServerUrlInput })
+        val candidate = apiClient.normalizeBaseUrl(s.videoServerUrlInput.ifBlank { s.videoConnectedUrl })
         if (candidate == null) {
-            emitMessage("ابتدا در صفحه خانه یک سرور ویدئو ایجاد و ثبت کنید.")
+            emitMessage("ابتدا آدرس سرور Kaggle را در کادر بالای تب «ویدئو» وارد کنید.")
         }
         return candidate
     }
@@ -1908,11 +2012,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshRecoveryOutputs() {
         val s = _uiState.value
-        val urls = (s.dynamicServers.map { it.url } + listOfNotNull(
-            apiClient.normalizeBaseUrl(s.imageConnectedUrl.ifBlank { s.imageServerUrlInput }),
-            apiClient.normalizeBaseUrl(s.videoConnectedUrl.ifBlank { s.videoServerUrlInput }),
-            apiClient.normalizeBaseUrl(s.textConnectedUrl.ifBlank { s.textServerUrlInput })
-        )).distinct()
+        val urls = listOfNotNull(
+            apiClient.normalizeBaseUrl(s.imageServerUrlInput.ifBlank { s.imageConnectedUrl }),
+            apiClient.normalizeBaseUrl(s.videoServerUrlInput.ifBlank { s.videoConnectedUrl }),
+            apiClient.normalizeBaseUrl(s.textServerUrlInput.ifBlank { s.textConnectedUrl })
+        ).distinct()
 
         if (urls.isEmpty()) {
             _uiState.update {

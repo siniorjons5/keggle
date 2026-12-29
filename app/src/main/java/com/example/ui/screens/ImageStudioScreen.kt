@@ -70,6 +70,7 @@ import com.example.R
 import com.example.data.ActiveJobState
 import com.example.data.AiModelEntry
 import com.example.data.AiModelPurpose
+import com.example.data.ConnectionStatus
 import com.example.data.ImageSubTab
 import com.example.data.JobPhase
 import com.example.data.PickedImage
@@ -78,6 +79,7 @@ import com.example.ui.components.JobProgressCard
 import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioCard
 import com.example.ui.components.StudioErrorBanner
+import com.example.ui.components.TabServerUrlCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.StudioBg
 import com.example.ui.theme.StudioBlue
@@ -228,6 +230,10 @@ fun ImageStudioScreen(
     onEditModel: (AiModelEntry) -> Unit = {},
     onCopyModelCode: (AiModelEntry) -> Unit = {},
     onAddNewModel: (AiModelPurpose) -> Unit = {},
+    serverUrlInput: String = "",
+    connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+    onServerUrlChange: (String) -> Unit = {},
+    onConnectServer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -315,6 +321,19 @@ fun ImageStudioScreen(
                     )
                 }
             }
+        }
+
+        // 1.5. آدرس سرور Kaggle اختصاصی تب تصویر
+        item {
+            TabServerUrlCard(
+                tabLabel = "تصویر",
+                urlInput = serverUrlInput,
+                connectionStatus = connectionStatus,
+                accentColor = if (isEditMode) StudioBlue else StudioEmerald,
+                onUrlChange = onServerUrlChange,
+                onConnect = onConnectServer,
+                testTagPrefix = "image_tab"
+            )
         }
 
         // 2. انتخاب هوش مصنوعی (لمس: انتخاب | لانگ کلیک: ویرایش یا کپی کد پایتون)

@@ -260,7 +260,11 @@ fun MobileAIStudioApp(
                                 onSelectTextModel = viewModel::selectAiModel,
                                 onEditModel = viewModel::openEditModelDialog,
                                 onCopyModelCode = ::handleCopyModelCode,
-                                onAddNewTextModel = { viewModel.openNewModelDialog(AiModelPurpose.TEXT) }
+                                onAddNewTextModel = { viewModel.openNewModelDialog(AiModelPurpose.TEXT) },
+                                serverUrlInput = state.textServerUrlInput,
+                                connectionStatus = state.textConnectionStatus,
+                                onServerUrlChange = viewModel::updateTextServerUrlInput,
+                                onConnectServer = { viewModel.connectTabServer(StudioTab.CHAT) }
                             )
 
                             StudioTab.IMAGE -> ImageStudioScreen(
@@ -319,7 +323,11 @@ fun MobileAIStudioApp(
                                 onSelectModel = viewModel::selectAiModel,
                                 onEditModel = viewModel::openEditModelDialog,
                                 onCopyModelCode = ::handleCopyModelCode,
-                                onAddNewModel = { purpose -> viewModel.openNewModelDialog(purpose) }
+                                onAddNewModel = { purpose -> viewModel.openNewModelDialog(purpose) },
+                                serverUrlInput = state.imageServerUrlInput,
+                                connectionStatus = state.imageConnectionStatus,
+                                onServerUrlChange = viewModel::updateImageServerUrlInput,
+                                onConnectServer = { viewModel.connectTabServer(StudioTab.IMAGE) }
                             )
 
                             StudioTab.VIDEO -> VideoStudioScreen(
@@ -355,7 +363,11 @@ fun MobileAIStudioApp(
                                 onSelectModel = viewModel::selectAiModel,
                                 onEditModel = viewModel::openEditModelDialog,
                                 onCopyModelCode = ::handleCopyModelCode,
-                                onAddNewModel = { purpose -> viewModel.openNewModelDialog(purpose) }
+                                onAddNewModel = { purpose -> viewModel.openNewModelDialog(purpose) },
+                                serverUrlInput = state.videoServerUrlInput,
+                                connectionStatus = state.videoConnectionStatus,
+                                onServerUrlChange = viewModel::updateVideoServerUrlInput,
+                                onConnectServer = { viewModel.connectTabServer(StudioTab.VIDEO) }
                             )
 
                             StudioTab.NOTEBOOKS -> SavedNotebooksScreen(

@@ -89,6 +89,7 @@ import com.example.data.CategorizedMemory
 import com.example.data.ChatMessage
 import com.example.data.ChatSession
 import com.example.data.ChatSettings
+import com.example.data.ConnectionStatus
 import com.example.data.DynamicServer
 import com.example.data.GEMINI_DIRECT_SERVER_ID
 import com.example.data.GeminiSettings
@@ -96,6 +97,7 @@ import com.example.data.GeminiUsageStats
 import com.example.ui.components.AiModelStrip
 import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioErrorBanner
+import com.example.ui.components.TabServerUrlCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.StudioAmber
 import com.example.ui.theme.StudioBg
@@ -164,6 +166,10 @@ fun ChatScreen(
     onEditModel: (AiModelEntry) -> Unit = {},
     onCopyModelCode: (AiModelEntry) -> Unit = {},
     onAddNewTextModel: () -> Unit = {},
+    serverUrlInput: String = "",
+    connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+    onServerUrlChange: (String) -> Unit = {},
+    onConnectServer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -453,6 +459,17 @@ fun ChatScreen(
                     }
                 }
             }
+        )
+
+        TabServerUrlCard(
+            tabLabel = "چت و وب",
+            urlInput = serverUrlInput,
+            connectionStatus = connectionStatus,
+            accentColor = StudioBlue,
+            onUrlChange = onServerUrlChange,
+            onConnect = onConnectServer,
+            testTagPrefix = "chat_tab",
+            compact = true
         )
 
         // Live Web Search Toggle Header Card

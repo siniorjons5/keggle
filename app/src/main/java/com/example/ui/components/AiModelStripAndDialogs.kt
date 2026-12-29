@@ -25,15 +25,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -61,8 +66,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.AiModelEntry
 import com.example.data.AiModelPurpose
+import com.example.data.ConnectionStatus
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.StudioAmber
+import com.example.ui.theme.StudioBlue
 import com.example.ui.theme.StudioBorder
 import com.example.ui.theme.StudioEmerald
 import com.example.ui.theme.StudioRed
@@ -487,4 +494,185 @@ fun AiModelEditorDialog(
             }
         }
     )
+}
+
+@Composable
+fun TabServerUrlCard(
+    tabLabel: String,
+    urlInput: String,
+    connectionStatus: ConnectionStatus,
+    accentColor: Color,
+    onUrlChange: (String) -> Unit,
+    onConnect: () -> Unit,
+    testTagPrefix: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val statusColor = when (connectionStatus) {
+        ConnectionStatus.CONNECTED -> StudioEmerald
+        ConnectionStatus.CHECKING -> StudioAmber
+        ConnectionStatus.DISCONNECTED -> StudioRed
+    }
+    val statusLabel = when (connectionStatus) {
+        ConnectionStatus.CONNECTED -> "متصل"
+        ConnectionStatus.CHECKING -> "بررسی…"
+        ConnectionStatus.DISCONNECTED -> "قطع است"
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = StudioSurface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (connectionStatus == ConnectionStatus.CONNECTED) {
+                StudioEmerald.copy(alpha = 0.55f)
+            } else {
+                accentColor.copy(alpha = 0.42f)
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = if (compact) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Link,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "آدرس سرور Kaggle ($tabLabel)",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = StudioTextPrimary
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = statusColor.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (connectionStatus == ConnectionStatus.CHECKING) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(9.dp),
+                                strokeWidth = 1.5.dp,
+                                color = statusColor
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(statusColor)
+                            )
+                        }
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = statusColor
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = urlInput,
+                        onValueChange = onUrlChange,
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                text = "https://xxxx.trycloudflare.com",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily
+                                ),
+                                color = StudioTextSecondary.copy(alpha = 0.55f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        trailingIcon = if (urlInput.isNotBlank()) {
+                            {
+                                IconButton(onClick = { onUrlChange("") }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Clear,
+                                        contentDescription = "پاک کردن آدرس",
+                                        tint = StudioTextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        } else null,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            color = StudioTextPrimary
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = StudioSurfaceInput,
+                            unfocusedContainerColor = StudioSurfaceInput,
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = StudioBorder,
+                            cursorColor = accentColor
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("${testTagPrefix}_url_input")
+                    )
+                }
+
+                Button(
+                    onClick = onConnect,
+                    enabled = connectionStatus != ConnectionStatus.CHECKING,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor,
+                        contentColor = if (accentColor == StudioEmerald) Color(0xFF042018) else Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .height(50.dp)
+                        .testTag("${testTagPrefix}_connect_button")
+                ) {
+                    if (connectionStatus == ConnectionStatus.CHECKING) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudDone,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("اتصال", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
 }

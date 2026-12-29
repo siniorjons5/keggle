@@ -59,6 +59,7 @@ import com.example.R
 import com.example.data.ActiveJobState
 import com.example.data.AiModelEntry
 import com.example.data.AiModelPurpose
+import com.example.data.ConnectionStatus
 import com.example.data.JobPhase
 import com.example.data.PickedImage
 import com.example.data.VideoSubTab
@@ -68,6 +69,7 @@ import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioCard
 import com.example.ui.components.StudioErrorBanner
 import com.example.ui.components.StudioVideoPlayer
+import com.example.ui.components.TabServerUrlCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.StudioBg
 import com.example.ui.theme.StudioBlue
@@ -109,6 +111,10 @@ fun VideoStudioScreen(
     onEditModel: (AiModelEntry) -> Unit = {},
     onCopyModelCode: (AiModelEntry) -> Unit = {},
     onAddNewModel: (AiModelPurpose) -> Unit = {},
+    serverUrlInput: String = "",
+    connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+    onServerUrlChange: (String) -> Unit = {},
+    onConnectServer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val framePickerLauncher = rememberLauncherForActivityResult(
@@ -161,6 +167,19 @@ fun VideoStudioScreen(
                     )
                 }
             }
+        }
+
+        // 1.2. آدرس سرور Kaggle اختصاصی تب ویدئو
+        item {
+            TabServerUrlCard(
+                tabLabel = "ویدئو",
+                urlInput = serverUrlInput,
+                connectionStatus = connectionStatus,
+                accentColor = if (isI2V) StudioBlue else StudioPurple,
+                onUrlChange = onServerUrlChange,
+                onConnect = onConnectServer,
+                testTagPrefix = "video_tab"
+            )
         }
 
         // 1.5. لیست مدل‌های هوش مصنوعی ویدئو

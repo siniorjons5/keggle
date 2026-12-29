@@ -277,6 +277,11 @@ class KaggleApiClient {
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
+                    if (resp.code == 404) {
+                        throw IllegalStateException(
+                            "مسیر /start روی این سرور پیدا نشد (404). احتمالاً لینک یک سرور متنی را در تب تصویر وارد کرده‌اید یا کد پایتون روی سرور شامل روت /start نیست."
+                        )
+                    }
                     throw IllegalStateException("خطای شروع پردازش (${resp.code}):$body")
                 }
                 JSONObject(body).getString("job_id")
