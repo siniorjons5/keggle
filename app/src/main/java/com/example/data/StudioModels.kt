@@ -21,6 +21,25 @@ enum class ModelLoadSource {
     KAGGLE_PRIVATE
 }
 
+enum class AiModelPurpose(val label: String, val category: GeneratorCategory) {
+    TEXT("متن و چت", GeneratorCategory.TEXT),
+    IMAGE_GENERATE("تولید عکس", GeneratorCategory.IMAGE),
+    IMAGE_EDIT("ویرایش عکس", GeneratorCategory.IMAGE),
+    VIDEO_T2V("ویدئو از متن", GeneratorCategory.VIDEO),
+    VIDEO_I2V("ویدئو از تصویر", GeneratorCategory.VIDEO)
+}
+
+data class AiModelEntry(
+    val id: String,
+    val name: String,
+    val purpose: AiModelPurpose,
+    val pythonCode: String = "",
+    val description: String = "",
+    val defaultSteps: Int = 28,
+    val defaultCfg: Float = 4.0f,
+    val isCustom: Boolean = false
+)
+
 enum class ImageSubTab {
     GENERATE,
     EDIT
@@ -225,6 +244,16 @@ data class StudioUiState(
     val selectedTextServerId: String? = null,
     val selectedImageServerId: String? = null,
     val selectedVideoServerId: String? = null,
+
+    val aiModels: List<AiModelEntry> = emptyList(),
+    val selectedTextModelId: String? = null,
+    val selectedImageGenerateModelId: String? = null,
+    val selectedImageEditModelId: String? = null,
+    val selectedVideoT2vModelId: String? = null,
+    val selectedVideoI2vModelId: String? = null,
+    val isModelEditorOpen: Boolean = false,
+    val editingModel: AiModelEntry? = null,
+    val defaultNewModelPurpose: AiModelPurpose = AiModelPurpose.IMAGE_GENERATE,
 
     val pendingServerUrlInput: String = "",
     val isVerifyingServerUrl: Boolean = false,

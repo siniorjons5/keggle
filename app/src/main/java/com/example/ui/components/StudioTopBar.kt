@@ -25,17 +25,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -54,7 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.ConnectionStatus
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -74,21 +70,15 @@ import com.example.ui.theme.StudioTextSecondary
 @Composable
 fun StudioTopBar(
     subtitleGpu: String,
+    activeTabLabel: String,
+    activeTabStatus: ConnectionStatus,
     connectionStatus: ConnectionStatus,
-    textStatus: ConnectionStatus,
-    imageStatus: ConnectionStatus,
-    videoStatus: ConnectionStatus,
     isDrawerOpen: Boolean,
-    textServerUrlInput: String,
-    imageServerUrlInput: String,
-    videoServerUrlInput: String,
+    activeUrlInput: String,
     connectionMessage: String?,
     onToggleDrawer: () -> Unit,
-    onTextUrlChanged: (String) -> Unit,
-    onImageUrlChanged: (String) -> Unit,
-    onVideoUrlChanged: (String) -> Unit,
+    onActiveUrlChanged: (String) -> Unit,
     onTestAndConnect: () -> Unit,
-    onCopyKaggleCode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -156,14 +146,13 @@ fun StudioTopBar(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                val statusColor = when (connectionStatus) {
+                val statusColor = when (activeTabStatus) {
                     ConnectionStatus.CONNECTED -> StudioEmerald
                     ConnectionStatus.CHECKING -> StudioAmber
                     ConnectionStatus.DISCONNECTED -> StudioRed
                 }
-                val activeCount = listOf(textStatus, imageStatus, videoStatus).count { it == ConnectionStatus.CONNECTED }
-                val statusLabel = when (connectionStatus) {
-                    ConnectionStatus.CONNECTED -> if (activeCount > 1) "$activeCount سرور متصل" else stringResource(R.string.status_connected)
+                val statusLabel = when (activeTabStatus) {
+                    ConnectionStatus.CONNECTED -> stringResource(R.string.status_connected)
                     ConnectionStatus.CHECKING -> stringResource(R.string.status_checking)
                     ConnectionStatus.DISCONNECTED -> stringResource(R.string.status_disconnected)
                 }
@@ -182,7 +171,7 @@ fun StudioTopBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (connectionStatus == ConnectionStatus.CHECKING) {
+                        if (activeTabStatus == ConnectionStatus.CHECKING) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(10.dp),
                                 strokeWidth = 1.6.dp,
@@ -203,7 +192,7 @@ fun StudioTopBar(
                         )
                         Icon(
                             imageVector = if (isDrawerOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = stringResource(R.string.connection_drawer_title),
+                            contentDescription = "اتصال به سرور",
                             tint = statusColor,
                             modifier = Modifier.size(16.dp)
                         )
@@ -220,69 +209,56 @@ fun StudioTopBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp)
-                        .padding(bottom = 14.dp),
-                    shape = RoundedCornerShape(16.dp),
+                        .padding(bottom = 12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = StudioSurface,
                     border = BorderStroke(1.dp, StudioBorderBright)
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Link,
-                                contentDescription = null,
-                                tint = StudioBlue,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "مدیریت سرورهای اختصاصی Kaggle",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = StudioTextPrimary
-                            )
-                        }
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                OutlinedTextField(
+                                    value = activeUrlInput,
+                                    onValueChange = onActiveUrlChanged,
+                                    singleLine = true,
+                                    label = {
+                                        Text(
+                                            text = "لینک تونل ($activeTabLabel)",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    },
+                                    placeholder = {
+                                        Text(
+                                            text = "https://xxxx.trycloudflare.com",
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily
+                                            ),
+                                            color = StudioTextSecondary.copy(alpha = 0.5f)
+                                        )
+                                    },
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        color = StudioTextPrimary
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = StudioSurfaceInput,
+                                        unfocusedContainerColor = StudioSurfaceInput,
+                                        focusedBorderColor = StudioBlue,
+                                        unfocusedBorderColor = StudioBorder,
+                                        cursorColor = StudioBlue
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
 
-                        ServerEndpointField(
-                            title = "۱. سرور متن و مترجم پرامپت (Qwen 3.5 / LLM)",
-                            status = textStatus,
-                            value = textServerUrlInput,
-                            onValueChange = onTextUrlChanged,
-                            accentColor = StudioBlue
-                        )
-
-                        ServerEndpointField(
-                            title = "۲. سرور استودیو عکس (Qwen-Image / FLUX)",
-                            status = imageStatus,
-                            value = imageServerUrlInput,
-                            onValueChange = onImageUrlChanged,
-                            accentColor = StudioEmerald
-                        )
-
-                        ServerEndpointField(
-                            title = "۳. سرور استودیو ویدئو (Wan 2.1 / HunyuanVideo)",
-                            status = videoStatus,
-                            value = videoServerUrlInput,
-                            onValueChange = onVideoUrlChanged,
-                            accentColor = StudioPurple
-                        )
-
-                        if (!connectionMessage.isNullOrBlank()) {
-                            val msgColor = if (connectionStatus == ConnectionStatus.CONNECTED) StudioEmerald else StudioRed
-                            Text(
-                                text = connectionMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = msgColor
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
                             Button(
                                 onClick = onTestAndConnect,
                                 enabled = connectionStatus != ConnectionStatus.CHECKING,
@@ -290,10 +266,9 @@ fun StudioTopBar(
                                     containerColor = StudioBlue,
                                     contentColor = Color.White
                                 ),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
+                                    .height(50.dp)
                                     .testTag("test_connect_button")
                             ) {
                                 if (connectionStatus == ConnectionStatus.CHECKING) {
@@ -308,38 +283,19 @@ fun StudioTopBar(
                                         contentDescription = null,
                                         modifier = Modifier.size(17.dp)
                                     )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("اتصال", fontWeight = FontWeight.Bold)
                                 }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "اتصال همه سرورها",
-                                    style = MaterialTheme.typography.labelLarge
-                                )
                             }
+                        }
 
-                            OutlinedButton(
-                                onClick = onCopyKaggleCode,
-                                border = BorderStroke(1.dp, StudioBorderBright),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("copy_kaggle_code_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = null,
-                                    tint = StudioEmerald,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.action_copy_kaggle_code),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = StudioTextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        if (!connectionMessage.isNullOrBlank()) {
+                            val msgColor = if (activeTabStatus == ConnectionStatus.CONNECTED) StudioEmerald else StudioRed
+                            Text(
+                                text = connectionMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = msgColor
+                            )
                         }
                     }
                 }
@@ -348,69 +304,6 @@ fun StudioTopBar(
             HorizontalDivider(
                 thickness = 1.dp,
                 color = StudioBorder.copy(alpha = 0.75f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ServerEndpointField(
-    title: String,
-    status: ConnectionStatus,
-    value: String,
-    onValueChange: (String) -> Unit,
-    accentColor: Color
-) {
-    val dotColor = when (status) {
-        ConnectionStatus.CONNECTED -> StudioEmerald
-        ConnectionStatus.CHECKING -> StudioAmber
-        ConnectionStatus.DISCONNECTED -> Color.Gray
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-            Text(
-                text = title,
-                color = StudioTextSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                placeholder = {
-                    Text(
-                        text = "https://xxxx.trycloudflare.com",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = JetBrainsMonoFontFamily
-                        ),
-                        color = StudioTextSecondary.copy(alpha = 0.5f)
-                    )
-                },
-                textStyle = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = JetBrainsMonoFontFamily,
-                    color = StudioTextPrimary
-                ),
-                shape = RoundedCornerShape(10.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = StudioSurfaceInput,
-                    unfocusedContainerColor = StudioSurfaceInput,
-                    focusedBorderColor = accentColor,
-                    unfocusedBorderColor = StudioBorder,
-                    cursorColor = accentColor
-                ),
-                modifier = Modifier.fillMaxWidth()
             )
         }
     }

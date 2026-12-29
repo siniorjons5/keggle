@@ -392,4 +392,110 @@ class StudioPreferences(context: Context) {
             Pair(emptyList(), null)
         }
     }
+
+    fun saveAiModels(models: List<AiModelEntry>) {
+        val arr = JSONArray()
+        models.forEach { m ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", m.id)
+                    put("name", m.name)
+                    put("purpose", m.purpose.name)
+                    put("pythonCode", m.pythonCode)
+                    put("description", m.description)
+                    put("defaultSteps", m.defaultSteps)
+                    put("defaultCfg", m.defaultCfg.toDouble())
+                    put("isCustom", m.isCustom)
+                }
+            )
+        }
+        prefs.edit().putString("custom_ai_models_json", arr.toString()).apply()
+    }
+
+    fun loadAiModels(): List<AiModelEntry> {
+        val raw = prefs.getString("custom_ai_models_json", null)
+        if (raw == null) {
+            val seeded = buildInitialSeedModels()
+            saveAiModels(seeded)
+            return seeded
+        }
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<AiModelEntry>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val purpose = runCatching {
+                    AiModelPurpose.valueOf(o.optString("purpose", AiModelPurpose.IMAGE_GENERATE.name))
+                }.getOrDefault(AiModelPurpose.IMAGE_GENERATE)
+                list.add(
+                    AiModelEntry(
+                        id = o.getString("id"),
+                        name = o.optString("name", "مدل هوش مصنوعی"),
+                        purpose = purpose,
+                        pythonCode = o.optString("pythonCode", ""),
+                        description = o.optString("description", ""),
+                        defaultSteps = o.optInt("defaultSteps", 28),
+                        defaultCfg = o.optDouble("defaultCfg", 4.0).toFloat(),
+                        isCustom = o.optBoolean("isCustom", false)
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun buildInitialSeedModels(): List<AiModelEntry> {
+        return KaggleServerTemplate.ALL_MODELS.map { spec ->
+            val purpose = when (spec.category) {
+                GeneratorCategory.TEXT -> AiModelPurpose.TEXT
+                GeneratorCategory.IMAGE -> when (spec.pipelineKey) {
+                    "omnigen_edit_new", "flux1_kontext_edit" -> AiModelPurpose.IMAGE_EDIT
+                    else -> AiModelPurpose.IMAGE_GENERATE
+                }
+                GeneratorCategory.VIDEO -> when (spec.pipelineKey) {
+                    "cogvideox_15_i2v" -> AiModelPurpose.VIDEO_I2V
+                    else -> AiModelPurpose.VIDEO_T2V
+                }
+            }
+            val (steps, cfg) = when (spec.pipelineKey) {
+                "flux1_dev_lora_patched" -> 28 to 4.0f
+                "flux1_dev_full" -> 25 to 3.5f
+                "realvis_xl_v5" -> 30 to 4.5f
+                "juggernaut_xl_v9" -> 26 to 5.0f
+                "epicrealism_xl" -> 25 to 4.5f
+                "proteus_v04" -> 35 to 5.0f
+                "kolors_new" -> 28 to 5.0f
+                "omnigen_edit_new" -> 32 to 2.5f
+                "flux1_kontext_edit" -> 28 to 2.5f
+                "sdxl_lightning_new" -> 4 to 0.0f
+                "playground_v25_new" -> 28 to 3.0f
+                else -> 28 to 4.0f
+            }
+            val initialCode = if (spec.pipelineKey == "flux1_dev_lora_patched") {
+                KaggleServerTemplate.buildPythonScript(spec)
+            } else {
+                ""
+            }
+            AiModelEntry(
+                id = spec.id,
+                name = spec.name,
+                purpose = purpose,
+                pythonCode = initialCode,
+                description = spec.bestFor,
+                defaultSteps = steps,
+                defaultCfg = cfg,
+                isCustom = false
+            )
+        }
+    }
+
+    fun saveSelectedModelId(purpose: AiModelPurpose, modelId: String?) {
+        prefs.edit().putString("selected_model_id_${purpose.name}", modelId).apply()
+    }
+
+    fun loadSelectedModelId(purpose: AiModelPurpose): String? {
+        return prefs.getString("selected_model_id_${purpose.name}", null)
+    }
 }

@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.data.ActiveJobState
+import com.example.data.AiModelEntry
+import com.example.data.AiModelPurpose
 import com.example.data.AiModelSpec
 import com.example.data.AppDefaultSettings
 import com.example.data.CategorizedMemory
@@ -96,7 +98,30 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val resolvedImageServerId = selImageId
                 ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.IMAGE }?.id
             val activeImageModelId = savedDynamicServers.find { it.id == resolvedImageServerId }?.modelId
-            val (initImgSteps, initImgCfg) = defaultImageParamsForModel(activeImageModelId, isEdit = false)
+
+            val loadedModels = preferences.loadAiModels()
+            val selTextModel = preferences.loadSelectedModelId(AiModelPurpose.TEXT)
+                ?.takeIf { id -> loadedModels.any { it.id == id } }
+                ?: loadedModels.firstOrNull { it.purpose == AiModelPurpose.TEXT }?.id
+            val selImgGenModel = preferences.loadSelectedModelId(AiModelPurpose.IMAGE_GENERATE)
+                ?.takeIf { id -> loadedModels.any { it.id == id } }
+                ?: loadedModels.firstOrNull { it.purpose == AiModelPurpose.IMAGE_GENERATE }?.id
+            val selImgEditModel = preferences.loadSelectedModelId(AiModelPurpose.IMAGE_EDIT)
+                ?.takeIf { id -> loadedModels.any { it.id == id } }
+                ?: loadedModels.firstOrNull { it.purpose == AiModelPurpose.IMAGE_EDIT }?.id
+            val selVidT2vModel = preferences.loadSelectedModelId(AiModelPurpose.VIDEO_T2V)
+                ?.takeIf { id -> loadedModels.any { it.id == id } }
+                ?: loadedModels.firstOrNull { it.purpose == AiModelPurpose.VIDEO_T2V }?.id
+            val selVidI2vModel = preferences.loadSelectedModelId(AiModelPurpose.VIDEO_I2V)
+                ?.takeIf { id -> loadedModels.any { it.id == id } }
+                ?: loadedModels.firstOrNull { it.purpose == AiModelPurpose.VIDEO_I2V }?.id
+
+            val selectedImgEntry = loadedModels.find { it.id == selImgGenModel }
+            val (initImgSteps, initImgCfg) = if (selectedImgEntry != null) {
+                selectedImgEntry.defaultSteps to selectedImgEntry.defaultCfg
+            } else {
+                defaultImageParamsForModel(activeImageModelId, isEdit = false)
+            }
 
             _uiState.update {
                 it.copy(
@@ -104,6 +129,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     selectedTextServerId = resolvedTextServerId,
                     selectedImageServerId = resolvedImageServerId,
                     selectedVideoServerId = selVideoId ?: savedDynamicServers.lastOrNull { s -> s.category == GeneratorCategory.VIDEO }?.id,
+                    aiModels = loadedModels,
+                    selectedTextModelId = selTextModel,
+                    selectedImageGenerateModelId = selImgGenModel,
+                    selectedImageEditModelId = selImgEditModel,
+                    selectedVideoT2vModelId = selVidT2vModel,
+                    selectedVideoI2vModelId = selVidI2vModel,
                     textServerUrlInput = saved.textUrl,
                     imageServerUrlInput = saved.imageUrl,
                     videoServerUrlInput = saved.videoUrl,
@@ -127,6 +158,132 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 testAndConnect(silent = true)
             }
         }
+    }
+
+    fun selectAiModel(model: AiModelEntry) {
+        preferences.saveSelectedModelId(model.purpose, model.id)
+        _uiState.update { s ->
+            when (model.purpose) {
+                AiModelPurpose.TEXT -> s.copy(
+                    selectedTextModelId = model.id,
+                    selectedTextServerId = if (s.selectedTextServerId == GEMINI_DIRECT_SERVER_ID) null else s.selectedTextServerId
+                )
+                AiModelPurpose.IMAGE_GENERATE -> s.copy(
+                    selectedImageGenerateModelId = model.id,
+                    imageSteps = model.defaultSteps,
+                    imageCfg = model.defaultCfg
+                )
+                AiModelPurpose.IMAGE_EDIT -> s.copy(
+                    selectedImageEditModelId = model.id,
+                    imageSteps = model.defaultSteps,
+                    imageCfg = model.defaultCfg
+                )
+                AiModelPurpose.VIDEO_T2V -> s.copy(selectedVideoT2vModelId = model.id)
+                AiModelPurpose.VIDEO_I2V -> s.copy(selectedVideoI2vModelId = model.id)
+            }
+        }
+    }
+
+    fun openNewModelDialog(defaultPurpose: AiModelPurpose) {
+        _uiState.update {
+            it.copy(
+                isModelEditorOpen = true,
+                editingModel = null,
+                defaultNewModelPurpose = defaultPurpose
+            )
+        }
+    }
+
+    fun openEditModelDialog(model: AiModelEntry) {
+        _uiState.update {
+            it.copy(
+                isModelEditorOpen = true,
+                editingModel = model,
+                defaultNewModelPurpose = model.purpose
+            )
+        }
+    }
+
+    fun closeModelEditorDialog() {
+        _uiState.update { it.copy(isModelEditorOpen = false, editingModel = null) }
+    }
+
+    fun saveAiModel(existingId: String?, name: String, purpose: AiModelPurpose, pythonCode: String) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) {
+            emitMessage("نام هوش مصنوعی را وارد کنید.")
+            return
+        }
+        val current = _uiState.value.aiModels
+        val updatedEntry: AiModelEntry
+        val updatedList = if (existingId != null) {
+            val prev = current.find { it.id == existingId }
+            updatedEntry = prev?.copy(
+                name = cleanName,
+                purpose = purpose,
+                pythonCode = pythonCode
+            ) ?: AiModelEntry(
+                id = existingId,
+                name = cleanName,
+                purpose = purpose,
+                pythonCode = pythonCode,
+                isCustom = true
+            )
+            current.map { if (it.id == existingId) updatedEntry else it }
+        } else {
+            updatedEntry = AiModelEntry(
+                id = "custom_${UUID.randomUUID()}",
+                name = cleanName,
+                purpose = purpose,
+                pythonCode = pythonCode,
+                isCustom = true
+            )
+            current + updatedEntry
+        }
+        preferences.saveAiModels(updatedList)
+        preferences.saveSelectedModelId(purpose, updatedEntry.id)
+        _uiState.update { s ->
+            val base = s.copy(
+                aiModels = updatedList,
+                isModelEditorOpen = false,
+                editingModel = null
+            )
+            when (purpose) {
+                AiModelPurpose.TEXT -> base.copy(selectedTextModelId = updatedEntry.id)
+                AiModelPurpose.IMAGE_GENERATE -> base.copy(selectedImageGenerateModelId = updatedEntry.id)
+                AiModelPurpose.IMAGE_EDIT -> base.copy(selectedImageEditModelId = updatedEntry.id)
+                AiModelPurpose.VIDEO_T2V -> base.copy(selectedVideoT2vModelId = updatedEntry.id)
+                AiModelPurpose.VIDEO_I2V -> base.copy(selectedVideoI2vModelId = updatedEntry.id)
+            }
+        }
+        emitMessage(if (existingId != null) "✅ تغییرات «$cleanName» ذخیره شد." else "✅ مدل جدید «$cleanName» اضافه شد.")
+    }
+
+    fun deleteAiModel(modelId: String) {
+        val current = _uiState.value.aiModels
+        val updated = current.filterNot { it.id == modelId }
+        preferences.saveAiModels(updated)
+        _uiState.update { s ->
+            s.copy(
+                aiModels = updated,
+                selectedTextModelId = s.selectedTextModelId.takeUnless { it == modelId } ?: updated.firstOrNull { it.purpose == AiModelPurpose.TEXT }?.id,
+                selectedImageGenerateModelId = s.selectedImageGenerateModelId.takeUnless { it == modelId } ?: updated.firstOrNull { it.purpose == AiModelPurpose.IMAGE_GENERATE }?.id,
+                selectedImageEditModelId = s.selectedImageEditModelId.takeUnless { it == modelId } ?: updated.firstOrNull { it.purpose == AiModelPurpose.IMAGE_EDIT }?.id,
+                selectedVideoT2vModelId = s.selectedVideoT2vModelId.takeUnless { it == modelId } ?: updated.firstOrNull { it.purpose == AiModelPurpose.VIDEO_T2V }?.id,
+                selectedVideoI2vModelId = s.selectedVideoI2vModelId.takeUnless { it == modelId } ?: updated.firstOrNull { it.purpose == AiModelPurpose.VIDEO_I2V }?.id,
+                isModelEditorOpen = false,
+                editingModel = null
+            )
+        }
+        emitMessage("مدل حذف شد.")
+    }
+
+    fun notifyMessage(message: String) {
+        emitMessage(message)
+    }
+
+    fun connectActiveTabServer() {
+        testAndConnect(silent = false)
     }
 
     private fun appString(resId: Int): String = getApplication<Application>().getString(resId)

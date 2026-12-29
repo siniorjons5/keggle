@@ -7,7 +7,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,7 +28,6 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
@@ -61,11 +58,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -73,12 +68,12 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.ActiveJobState
-import com.example.data.AiModelSpec
-import com.example.data.GeneratorCategory
+import com.example.data.AiModelEntry
+import com.example.data.AiModelPurpose
 import com.example.data.ImageSubTab
 import com.example.data.JobPhase
-import com.example.data.KaggleServerTemplate
 import com.example.data.PickedImage
+import com.example.ui.components.AiModelStrip
 import com.example.ui.components.JobProgressCard
 import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioCard
@@ -226,10 +221,15 @@ fun ImageStudioScreen(
     aspectRatio: String = "9:16",
     onAspectRatioChange: (String) -> Unit = {},
     savedNotebookUrl: String? = null,
-    onOpenSavedNotebook: ((AiModelSpec) -> Unit)? = null,
+    onOpenSavedNotebook: ((AiModelEntry) -> Unit)? = null,
+    imageModels: List<AiModelEntry> = emptyList(),
+    selectedModelId: String? = null,
+    onSelectModel: (AiModelEntry) -> Unit = {},
+    onEditModel: (AiModelEntry) -> Unit = {},
+    onCopyModelCode: (AiModelEntry) -> Unit = {},
+    onAddNewModel: (AiModelPurpose) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val clipboard = LocalClipboardManager.current
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -240,51 +240,40 @@ fun ImageStudioScreen(
 
     val isEditMode = subTab == ImageSubTab.EDIT
     val isJobActive = jobState.phase == JobPhase.SUBMITTING || jobState.phase == JobPhase.RUNNING
+    val targetPurpose = if (isEditMode) AiModelPurpose.IMAGE_EDIT else AiModelPurpose.IMAGE_GENERATE
 
-    val availableModels = remember(isEditMode) {
-        KaggleServerTemplate.ALL_MODELS.filter { model ->
-            model.category == GeneratorCategory.IMAGE &&
-                (if (isEditMode) getEngineProfile(model.pipelineKey).isEditEngine
-                else !getEngineProfile(model.pipelineKey).isEditEngine)
-        }
+    val availableModels = remember(imageModels, targetPurpose) {
+        imageModels.filter { it.purpose == targetPurpose }
+    }
+    val selectedModel = remember(availableModels, selectedModelId) {
+        availableModels.find { it.id == selectedModelId } ?: availableModels.firstOrNull()
     }
 
-    var selectedModel by remember {
-        mutableStateOf(
-            availableModels.firstOrNull()
-                ?: KaggleServerTemplate.ALL_MODELS.first { it.category == GeneratorCategory.IMAGE }
-        )
-    }
     var selectedAspect by remember { mutableStateOf(aspectRatio) }
     var selectedQuality by remember { mutableStateOf(QualityPreset.Q_4K) }
-    var copiedNotice by remember { mutableStateOf(false) }
 
     LaunchedEffect(aspectRatio) {
         selectedAspect = aspectRatio
     }
 
-    LaunchedEffect(isEditMode) {
-        val firstMatch = availableModels.firstOrNull()
-        if (firstMatch != null && selectedModel.id !in availableModels.map { it.id }) {
-            selectedModel = firstMatch
-            copiedNotice = false
-        }
+    val profile = remember(selectedModel?.id) {
+        getEngineProfile(selectedModel?.id.orEmpty())
     }
 
-    val profile = remember(selectedModel) { getEngineProfile(selectedModel.pipelineKey) }
-
-    // همگام‌سازی خودکار Steps، CFG و سایز پیش‌فرض با موتور انتخاب‌شده
-    LaunchedEffect(selectedModel, selectedQuality) {
+    // همگام‌سازی خودکار Steps، CFG و سایز پیش‌فرض با مدل انتخاب‌شده
+    LaunchedEffect(selectedModel?.id, selectedQuality) {
+        val model = selectedModel ?: return@LaunchedEffect
         if (maxDim !in profile.supportedDims) {
             onMaxDimChange(profile.defaultDim)
         }
-        val computedSteps = if (selectedModel.pipelineKey == "sdxl_lightning_new") {
+        val baseSteps = if (model.defaultSteps > 0) model.defaultSteps else profile.baseSteps
+        val computedSteps = if (model.id == "sdxl_lightning_new") {
             4
         } else {
-            (profile.baseSteps * selectedQuality.stepMultiplier).toInt().coerceIn(4, 45)
+            (baseSteps * selectedQuality.stepMultiplier).toInt().coerceIn(4, 45)
         }
         onStepsChange(computedSteps)
-        onCfgChange(profile.defaultCfg)
+        onCfgChange(model.defaultCfg)
     }
 
     LazyColumn(
@@ -328,7 +317,7 @@ fun ImageStudioScreen(
             }
         }
 
-        // 2. انتخاب موتور هوش مصنوعی + کپی کد اختصاصی / باز کردن نوت‌بوک ذخیره‌شده
+        // 2. انتخاب هوش مصنوعی (لمس: انتخاب | لانگ کلیک: ویرایش یا کپی کد پایتون)
         item {
             StudioCard(borderColor = StudioPurple.copy(alpha = 0.5f)) {
                 Row(
@@ -347,7 +336,7 @@ fun ImageStudioScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "۱. انتخاب موتور هوش مصنوعی",
+                            text = "۱. انتخاب هوش مصنوعی",
                             style = MaterialTheme.typography.titleSmall,
                             color = StudioTextPrimary
                         )
@@ -361,107 +350,48 @@ fun ImageStudioScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // لیست افقی مدل‌های مجاز برای تولید یا ویرایش
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    availableModels.forEach { model ->
-                        val isSelected = model.id == selectedModel.id
-                        Surface(
-                            onClick = {
-                                selectedModel = model
-                                copiedNotice = false
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) StudioPurple.copy(alpha = 0.22f) else StudioSurfaceInput,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) StudioPurple else StudioBorder
-                            )
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                Text(
-                                    text = model.name,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = if (isSelected) StudioPurple else StudioTextPrimary
-                                )
-                                Text(
-                                    text = model.paramsBillion,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = StudioTextSecondary
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = selectedModel.bestFor,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = StudioTextSecondary
+                AiModelStrip(
+                    models = availableModels,
+                    selectedModelId = selectedModel?.id,
+                    accentColor = StudioPurple,
+                    onSelectModel = onSelectModel,
+                    onEditModel = onEditModel,
+                    onCopyModelCode = onCopyModelCode,
+                    onAddNewModel = { onAddNewModel(targetPurpose) }
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                val desc = selectedModel?.description.orEmpty()
+                if (desc.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = desc,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StudioTextSecondary
+                    )
+                }
 
-                // دکمه‌های راه‌اندازی سرور اختصاصی همین موتور
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            val script = KaggleServerTemplate.buildPythonScript(selectedModel)
-                            clipboard.setText(AnnotatedString(script))
-                            copiedNotice = true
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioPurple.copy(alpha = 0.22f),
-                            contentColor = StudioPurple
-                        ),
-                        border = BorderStroke(1.dp, StudioPurple.copy(alpha = 0.6f)),
+                if (selectedModel != null && (!savedNotebookUrl.isNullOrBlank() || onOpenSavedNotebook != null)) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { onOpenSavedNotebook?.invoke(selectedModel) },
+                        border = BorderStroke(1.dp, StudioEmerald.copy(alpha = 0.6f)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
+                            .fillMaxWidth()
+                            .height(48.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
+                            imageVector = Icons.Rounded.OpenInNew,
                             contentDescription = null,
+                            tint = StudioEmerald,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (copiedNotice) "✅ کد کپی شد" else "ایجاد و کپی کد پایتون",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                            text = "باز کردن نوت‌بوک ذخیره‌شده",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = StudioEmerald
                         )
-                    }
-
-                    if (!savedNotebookUrl.isNullOrBlank() || onOpenSavedNotebook != null) {
-                        OutlinedButton(
-                            onClick = { onOpenSavedNotebook?.invoke(selectedModel) },
-                            border = BorderStroke(1.dp, StudioEmerald.copy(alpha = 0.6f)),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.height(44.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.OpenInNew,
-                                contentDescription = null,
-                                tint = StudioEmerald,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "نوت‌بوک ذخیره‌شده",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = StudioEmerald
-                            )
-                        }
                     }
                 }
             }
@@ -775,7 +705,7 @@ fun ImageStudioScreen(
 
                 // انتخاب سایزهای پشتیبانی‌شده توسط موتور انتخابی
                 Text(
-                    text = "سایز خروجی (متناسب با ${selectedModel.name})",
+                    text = "سایز خروجی (متناسب با ${selectedModel?.name ?: "مدل انتخابی"})",
                     style = MaterialTheme.typography.labelMedium,
                     color = StudioTextSecondary
                 )

@@ -23,8 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.AiModelSpec
-import com.example.data.KaggleServerTemplate
+import com.example.data.AiModelEntry
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -81,11 +80,13 @@ object NotebookStorage {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SavedNotebooksScreen() {
+fun SavedNotebooksScreen(
+    aiModels: List<AiModelEntry> = emptyList(),
+    onAddNewModel: () -> Unit = {}
+) {
     val context = LocalContext.current
     var notebooks by remember { mutableStateOf(NotebookStorage.load(context)) }
-    val allModels = remember { KaggleServerTemplate.ALL_MODELS }
-    var selectedModel by remember { mutableStateOf<AiModelSpec>(allModels.first()) }
+    var selectedModel by remember(aiModels) { mutableStateOf<AiModelEntry?>(aiModels.firstOrNull()) }
     var dropdownExpanded by remember { mutableStateOf(false) }
     var notebookUrlInput by remember { mutableStateOf("") }
 
@@ -138,48 +139,65 @@ fun SavedNotebooksScreen() {
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        ExposedDropdownMenuBox(
-                            expanded = dropdownExpanded,
-                            onExpandedChange = { dropdownExpanded = !dropdownExpanded }
-                        ) {
-                            OutlinedTextField(
-                                value = selectedModel.name,
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text("انتخاب موتور هوش مصنوعی از لیست", fontSize = 12.sp) },
-                                trailingIcon = {
-                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded)
-                                },
-                                modifier = Modifier
-                                    .menuAnchor()
-                                    .fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
+                        if (aiModels.isEmpty()) {
+                            Text(
+                                text = "هنوز هیچ مدل هوش مصنوعی‌ای تعریف نشده است.",
+                                color = Color.LightGray,
+                                fontSize = 12.sp
                             )
-                            ExposedDropdownMenu(
-                                expanded = dropdownExpanded,
-                                onDismissRequest = { dropdownExpanded = false }
+                            OutlinedButton(
+                                onClick = onAddNewModel,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                allModels.forEach { model ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Column {
-                                                Text(
-                                                    text = model.name,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 13.sp
-                                                )
-                                                Text(
-                                                    text = "${model.category.title} • ${model.paramsBillion}",
-                                                    fontSize = 11.sp,
-                                                    color = Color.Gray
-                                                )
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("افزودن هوش مصنوعی جدید")
+                            }
+                        } else {
+                            ExposedDropdownMenuBox(
+                                expanded = dropdownExpanded,
+                                onExpandedChange = { dropdownExpanded = !dropdownExpanded }
+                            ) {
+                                OutlinedTextField(
+                                    value = selectedModel?.name.orEmpty(),
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("انتخاب مدل هوش مصنوعی از لیست", fontSize = 12.sp) },
+                                    trailingIcon = {
+                                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded)
+                                    },
+                                    modifier = Modifier
+                                        .menuAnchor()
+                                        .fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = dropdownExpanded,
+                                    onDismissRequest = { dropdownExpanded = false }
+                                ) {
+                                    aiModels.forEach { model ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text(
+                                                        text = model.name,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 13.sp
+                                                    )
+                                                    Text(
+                                                        text = model.purpose.label,
+                                                        fontSize = 11.sp,
+                                                        color = Color.Gray
+                                                    )
+                                                }
+                                            },
+                                            onClick = {
+                                                selectedModel = model
+                                                dropdownExpanded = false
                                             }
-                                        },
-                                        onClick = {
-                                            selectedModel = model
-                                            dropdownExpanded = false
-                                        }
-                                    )
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -195,34 +213,35 @@ fun SavedNotebooksScreen() {
 
                         Button(
                             onClick = {
+                                val target = selectedModel ?: return@Button
                                 var cleanUrl = notebookUrlInput.trim()
                                 if (cleanUrl.isNotEmpty()) {
                                     if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
                                         cleanUrl = "https://$cleanUrl"
                                     }
-                                    val filtered = notebooks.filterNot { it.modelId == selectedModel.id }
+                                    val filtered = notebooks.filterNot { it.modelId == target.id }
                                     val updated = listOf(
                                         SavedNotebookItem(
                                             id = System.currentTimeMillis().toString(),
-                                            modelId = selectedModel.id,
-                                            title = selectedModel.name,
+                                            modelId = target.id,
+                                            title = target.name,
                                             url = cleanUrl
                                         )
                                     ) + filtered
                                     notebooks = updated
                                     NotebookStorage.save(context, updated)
                                     notebookUrlInput = ""
-                                    Toast.makeText(context, "نوت‌بوک برای ${selectedModel.name} ذخیره شد", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "نوت‌بوک برای ${target.name} ذخیره شد", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            enabled = notebookUrlInput.isNotBlank(),
+                            enabled = notebookUrlInput.isNotBlank() && selectedModel != null,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("ذخیره نوت‌بوک برای این موتور", fontWeight = FontWeight.Bold)
+                            Text("ذخیره نوت‌بوک برای این مدل", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

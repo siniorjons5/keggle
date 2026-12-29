@@ -39,9 +39,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.AiModelEntry
+import com.example.data.AiModelPurpose
 import com.example.data.GeneratorCategory
-import com.example.data.KaggleServerTemplate
+import com.example.data.ImageSubTab
 import com.example.data.StudioTab
+import com.example.data.VideoSubTab
+import com.example.ui.components.AiModelEditorDialog
 import com.example.ui.components.RecoveryGalleryOverlay
 import com.example.ui.components.StudioBottomNav
 import com.example.ui.components.StudioTopBar
@@ -101,6 +105,29 @@ fun MobileAIStudioApp(
         }
     }
 
+    fun handleCopyModelCode(model: AiModelEntry) {
+        if (model.pythonCode.isBlank()) {
+            viewModel.notifyMessage("هنوز کد پایتونی برای «${model.name}» ذخیره نشده است؛ با لانگ کلیک گزینه ویرایش را بزنید.")
+        } else {
+            copyToClipboard(
+                label = model.name,
+                text = model.pythonCode,
+                toastMessage = "✅ کد پایتون «${model.name}» کپی شد."
+            )
+        }
+    }
+
+    val (activeTabLabel, activeTabStatus, activeUrlInput) = when (state.currentTab) {
+        StudioTab.CHAT -> Triple("چت و وب", state.textConnectionStatus, state.textServerUrlInput)
+        StudioTab.VIDEO -> Triple("ویدئو", state.videoConnectionStatus, state.videoServerUrlInput)
+        else -> Triple("تصویر", state.imageConnectionStatus, state.imageServerUrlInput)
+    }
+    val onActiveUrlChanged: (String) -> Unit = when (state.currentTab) {
+        StudioTab.CHAT -> viewModel::updateTextServerUrlInput
+        StudioTab.VIDEO -> viewModel::updateVideoServerUrlInput
+        else -> viewModel::updateImageServerUrlInput
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -118,27 +145,15 @@ fun MobileAIStudioApp(
                 topBar = {
                     StudioTopBar(
                         subtitleGpu = state.healthInfo.gpuName,
+                        activeTabLabel = activeTabLabel,
+                        activeTabStatus = activeTabStatus,
                         connectionStatus = state.connectionStatus,
-                        textStatus = state.textConnectionStatus,
-                        imageStatus = state.imageConnectionStatus,
-                        videoStatus = state.videoConnectionStatus,
                         isDrawerOpen = state.isConnectionDrawerOpen,
-                        textServerUrlInput = state.textServerUrlInput,
-                        imageServerUrlInput = state.imageServerUrlInput,
-                        videoServerUrlInput = state.videoServerUrlInput,
+                        activeUrlInput = activeUrlInput,
                         connectionMessage = state.connectionMessage,
                         onToggleDrawer = viewModel::toggleConnectionDrawer,
-                        onTextUrlChanged = viewModel::updateTextServerUrlInput,
-                        onImageUrlChanged = viewModel::updateImageServerUrlInput,
-                        onVideoUrlChanged = viewModel::updateVideoServerUrlInput,
-                        onTestAndConnect = { viewModel.testAndConnect(silent = false) },
-                        onCopyKaggleCode = {
-                            copyToClipboard(
-                                label = "Kaggle FastAPI Server",
-                                text = KaggleServerTemplate.FASTAPI_PYTHON_CODE,
-                                toastMessage = context.getString(R.string.msg_kaggle_code_copied)
-                            )
-                        }
+                        onActiveUrlChanged = onActiveUrlChanged,
+                        onTestAndConnect = { viewModel.connectActiveTabServer() }
                     )
                 },
                 bottomBar = {
@@ -176,17 +191,8 @@ fun MobileAIStudioApp(
                             StudioTab.HOME -> HomeScreen(
                                 healthInfo = state.healthInfo,
                                 bridgeIdea = state.bridgePersianIdea,
-                                dynamicServers = state.dynamicServers,
-                                pendingServerUrlInput = state.pendingServerUrlInput,
-                                isVerifyingServerUrl = state.isVerifyingServerUrl,
-                                textConnectionStatus = state.textConnectionStatus,
-                                imageConnectionStatus = state.imageConnectionStatus,
-                                videoConnectionStatus = state.videoConnectionStatus,
-                                connectionMessage = state.connectionMessage,
-                                onPendingServerUrlChange = viewModel::updatePendingServerUrlInput,
-                                onConfirmRegisterServer = viewModel::registerDynamicServer,
-                                onSelectDynamicServer = viewModel::selectActiveServer,
-                                onRemoveDynamicServer = viewModel::removeDynamicServer,
+                                modelsCount = state.aiModels.size,
+                                onAddNewModel = { viewModel.openNewModelDialog(AiModelPurpose.IMAGE_GENERATE) },
                                 onBridgeIdeaChange = viewModel::updateBridgeIdea,
                                 onOpenChat = { viewModel.selectTab(StudioTab.CHAT) },
                                 onOpenImage = { viewModel.selectTab(StudioTab.IMAGE) },
@@ -248,7 +254,13 @@ fun MobileAIStudioApp(
                                         text = txt,
                                         toastMessage = context.getString(R.string.chat_copied_msg)
                                     )
-                                }
+                                },
+                                textModels = state.aiModels.filter { it.purpose == AiModelPurpose.TEXT },
+                                selectedTextModelId = state.selectedTextModelId,
+                                onSelectTextModel = viewModel::selectAiModel,
+                                onEditModel = viewModel::openEditModelDialog,
+                                onCopyModelCode = ::handleCopyModelCode,
+                                onAddNewTextModel = { viewModel.openNewModelDialog(AiModelPurpose.TEXT) }
                             )
 
                             StudioTab.IMAGE -> ImageStudioScreen(
@@ -297,7 +309,17 @@ fun MobileAIStudioApp(
                                             snackbarHostState.showSnackbar("لینک نوت‌بوک ${model.name} هنوز ذخیره نشده است؛ اینجا اضافه کنید.")
                                         }
                                     }
-                                }
+                                },
+                                imageModels = state.aiModels,
+                                selectedModelId = if (state.imageSubTab == ImageSubTab.EDIT) {
+                                    state.selectedImageEditModelId
+                                } else {
+                                    state.selectedImageGenerateModelId
+                                },
+                                onSelectModel = viewModel::selectAiModel,
+                                onEditModel = viewModel::openEditModelDialog,
+                                onCopyModelCode = ::handleCopyModelCode,
+                                onAddNewModel = { purpose -> viewModel.openNewModelDialog(purpose) }
                             )
 
                             StudioTab.VIDEO -> VideoStudioScreen(
@@ -323,10 +345,23 @@ fun MobileAIStudioApp(
                                 onCancelJob = viewModel::cancelVideoPolling,
                                 onDownloadMp4 = { url, name ->
                                     viewModel.downloadMedia(url, name, isVideo = true)
-                                }
+                                },
+                                videoModels = state.aiModels,
+                                selectedModelId = if (state.videoSubTab == VideoSubTab.IMAGE_TO_VIDEO) {
+                                    state.selectedVideoI2vModelId
+                                } else {
+                                    state.selectedVideoT2vModelId
+                                },
+                                onSelectModel = viewModel::selectAiModel,
+                                onEditModel = viewModel::openEditModelDialog,
+                                onCopyModelCode = ::handleCopyModelCode,
+                                onAddNewModel = { purpose -> viewModel.openNewModelDialog(purpose) }
                             )
 
-                            StudioTab.NOTEBOOKS -> SavedNotebooksScreen()
+                            StudioTab.NOTEBOOKS -> SavedNotebooksScreen(
+                                aiModels = state.aiModels,
+                                onAddNewModel = { viewModel.openNewModelDialog(AiModelPurpose.IMAGE_GENERATE) }
+                            )
                         }
                     }
                 }
@@ -347,6 +382,15 @@ fun MobileAIStudioApp(
                     onSendImageToVideo = viewModel::sendRemoteImageToVideo,
                     onOpenVideoInStudio = viewModel::openVideoOutputInStudio,
                     modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (state.isModelEditorOpen) {
+                AiModelEditorDialog(
+                    initialModel = state.editingModel,
+                    defaultPurpose = state.defaultNewModelPurpose,
+                    onDismiss = viewModel::closeModelEditorDialog,
+                    onSave = viewModel::saveAiModel,
+                    onDelete = viewModel::deleteAiModel
                 )
             }
         }

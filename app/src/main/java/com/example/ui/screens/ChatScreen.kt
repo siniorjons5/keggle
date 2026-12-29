@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AiModelEntry
 import com.example.data.AiTone
 import com.example.data.AppDefaultSettings
 import com.example.data.CategorizedMemory
@@ -92,6 +93,7 @@ import com.example.data.DynamicServer
 import com.example.data.GEMINI_DIRECT_SERVER_ID
 import com.example.data.GeminiSettings
 import com.example.data.GeminiUsageStats
+import com.example.ui.components.AiModelStrip
 import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioErrorBanner
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -156,6 +158,12 @@ fun ChatScreen(
     onSend: () -> Unit,
     onClearChat: () -> Unit,
     onCopyText: (String) -> Unit,
+    textModels: List<AiModelEntry> = emptyList(),
+    selectedTextModelId: String? = null,
+    onSelectTextModel: (AiModelEntry) -> Unit = {},
+    onEditModel: (AiModelEntry) -> Unit = {},
+    onCopyModelCode: (AiModelEntry) -> Unit = {},
+    onAddNewTextModel: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -378,107 +386,74 @@ fun ChatScreen(
             }
         }
 
-        // ردیف دوم: نوار انتخاب سریع موتورهای چت
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val isGeminiSelected = selectedTextServerId == GEMINI_DIRECT_SERVER_ID
-            val allKeys = geminiSettings.resolvedKeys()
-            val keyBadge = if (allKeys.size > 1) {
-                " • کلید ${geminiSettings.activeKeyIndex.coerceIn(0, allKeys.lastIndex) + 1}/${allKeys.size}"
-            } else ""
+        // ردیف دوم: لیست هوش‌های مصنوعی چت (لمس: انتخاب | لانگ کلیک: ویرایش یا کپی کد پایتون)
+        val isGeminiSelected = selectedTextServerId == GEMINI_DIRECT_SERVER_ID
+        val allKeys = geminiSettings.resolvedKeys()
+        val keyBadge = if (allKeys.size > 1) {
+            " • کلید ${geminiSettings.activeKeyIndex.coerceIn(0, allKeys.lastIndex) + 1}/${allKeys.size}"
+        } else ""
 
-            Surface(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSelectGeminiEngine() },
-                shape = RoundedCornerShape(12.dp),
-                color = if (isGeminiSelected) StudioBlue.copy(alpha = 0.24f) else StudioSurface,
-                border = BorderStroke(
-                    width = if (isGeminiSelected) 1.5.dp else 1.dp,
-                    color = if (isGeminiSelected) StudioBlue else StudioBorder
-                )
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isGeminiSelected) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = if (isGeminiSelected) StudioBlue else StudioAmber,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = if (allKeys.isNotEmpty()) {
-                            "✨ Gemini (${geminiSettings.modelName}$keyBadge)"
-                        } else {
-                            "✨ Gemini API"
-                        },
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isGeminiSelected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = if (isGeminiSelected) StudioTextPrimary else StudioTextSecondary
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(StudioSurfaceElevated)
-                            .clickable { onOpenGeminiSettings() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "تنظیمات Gemini API",
-                            tint = StudioTextPrimary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-            }
-
-            availableTextServers.forEach { srv ->
-                val isSelected = srv.id == selectedTextServerId ||
-                    (selectedTextServerId == null && srv == availableTextServers.last())
+        AiModelStrip(
+            models = textModels,
+            selectedModelId = if (isGeminiSelected) null else selectedTextModelId,
+            accentColor = StudioEmerald,
+            onSelectModel = onSelectTextModel,
+            onEditModel = onEditModel,
+            onCopyModelCode = onCopyModelCode,
+            onAddNewModel = onAddNewTextModel,
+            leadingContent = {
                 Surface(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectTextServer(srv) },
+                        .clickable { onSelectGeminiEngine() },
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected) StudioEmerald.copy(alpha = 0.20f) else StudioSurface,
+                    color = if (isGeminiSelected) StudioBlue.copy(alpha = 0.24f) else StudioSurface,
                     border = BorderStroke(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) StudioEmerald else StudioBorder
+                        width = if (isGeminiSelected) 1.5.dp else 1.dp,
+                        color = if (isGeminiSelected) StudioBlue else StudioBorder
                     )
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Dns,
+                            imageVector = if (isGeminiSelected) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = if (isSelected) StudioEmerald else StudioTextSecondary,
+                            tint = if (isGeminiSelected) StudioBlue else StudioAmber,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = srv.getBadgeTitle(),
+                            text = if (allKeys.isNotEmpty()) {
+                                "✨ Gemini (${geminiSettings.modelName}$keyBadge)"
+                            } else {
+                                "✨ Gemini API"
+                            },
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isGeminiSelected) FontWeight.Bold else FontWeight.Medium
                             ),
-                            color = if (isSelected) StudioTextPrimary else StudioTextSecondary
+                            color = if (isGeminiSelected) StudioTextPrimary else StudioTextSecondary
                         )
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(StudioSurfaceElevated)
+                                .clickable { onOpenGeminiSettings() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "تنظیمات Gemini API",
+                                tint = StudioTextPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
                 }
             }
-        }
+        )
 
         // Live Web Search Toggle Header Card
         Surface(

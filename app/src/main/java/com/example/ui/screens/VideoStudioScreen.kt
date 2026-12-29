@@ -57,9 +57,12 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.ActiveJobState
+import com.example.data.AiModelEntry
+import com.example.data.AiModelPurpose
 import com.example.data.JobPhase
 import com.example.data.PickedImage
 import com.example.data.VideoSubTab
+import com.example.ui.components.AiModelStrip
 import com.example.ui.components.JobProgressCard
 import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioCard
@@ -100,6 +103,12 @@ fun VideoStudioScreen(
     onStartVideoJob: () -> Unit,
     onCancelJob: () -> Unit,
     onDownloadMp4: (String, String) -> Unit,
+    videoModels: List<AiModelEntry> = emptyList(),
+    selectedModelId: String? = null,
+    onSelectModel: (AiModelEntry) -> Unit = {},
+    onEditModel: (AiModelEntry) -> Unit = {},
+    onCopyModelCode: (AiModelEntry) -> Unit = {},
+    onAddNewModel: (AiModelPurpose) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val framePickerLauncher = rememberLauncherForActivityResult(
@@ -151,6 +160,29 @@ fun VideoStudioScreen(
                             .testTag("video_subtab_i2v")
                     )
                 }
+            }
+        }
+
+        // 1.5. لیست مدل‌های هوش مصنوعی ویدئو
+        item {
+            val targetPurpose = if (isI2V) AiModelPurpose.VIDEO_I2V else AiModelPurpose.VIDEO_T2V
+            val filteredModels = videoModels.filter { it.purpose == targetPurpose }
+            StudioCard(borderColor = StudioPurple.copy(alpha = 0.45f)) {
+                Text(
+                    text = "انتخاب هوش مصنوعی",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = StudioTextPrimary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                AiModelStrip(
+                    models = filteredModels,
+                    selectedModelId = selectedModelId,
+                    accentColor = if (isI2V) StudioBlue else StudioPurple,
+                    onSelectModel = onSelectModel,
+                    onEditModel = onEditModel,
+                    onCopyModelCode = onCopyModelCode,
+                    onAddNewModel = { onAddNewModel(targetPurpose) }
+                )
             }
         }
 
